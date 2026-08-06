@@ -53,15 +53,6 @@ const App: React.FC = () => {
   const [endlessLevelMapGenerationsCount, setEndlessLevelMapGenerationsCount] = useState<number>(0);
   const [boneUnlocked, setBoneUnlocked] = useState<boolean>(savedData?.boneUnlocked ?? false);
 
-  // useEffect(() => {
-  //   if (ysdk) {
-  //     console.log('Yandex SDK готов к использованию');
-  //     // Здесь можно получить игрока и т.д.
-  //   } else {
-  //     console.log('Работаем в локальном режиме без Yandex SDK');
-  //   }
-  // }, [ysdk]);
-  // --- Persistence Effect ---
   useEffect(() => {
     const dataToSave = {
       // Можно сохранять скор, левелы, кол-во смертей, эстус и статус разблокированной кости. (В магазине есть товар под названием "Bone", это статус для того, чтобы она была включена)
@@ -79,21 +70,10 @@ const App: React.FC = () => {
     localStorage.setItem(SAVE_KEY, JSON.stringify(dataToSave));
   }, [score, unlockedLevel, levelCount, levelMap, setLevelMap, deathCount, estusUnlocked, boneUnlocked]);
 
-  // Импорт Яндекс.Консоли и SDK
-  // useEffect(() => {
-  //   async function initSDK() {
-  //     const ysdk = await YaGames.init();
-  //     const player: Player = await ysdk.getPlayer();
-  //     console.log('initSDK', ysdk, player);
-  //   }
-  //   initSDK();
-  // }, []);
-  // Handle Victory unlocking logic and game progress state
   useEffect(() => {
     if (gameState === GameState.VICTORY) {
       setIsGameInProgress(false);
-      // Allow unlocking up to Level 4
-      // Removed bug where level 4 was not unlocked
+
       if (level === unlockedLevel && level) {
         setUnlockedLevel((prev) => prev + 1);
       }
@@ -148,7 +128,7 @@ const App: React.FC = () => {
     setLevelMap(generatedMap); // Записываем карту в стейт.
     // Эта хуйня юзлесс пушто где-то в коде лвл берется из LEVELS массива именно
     // Я буду это рефакторить потом когда мне будет не настолько в падлу
-    // А щаспопробуем сделать пятого босса!ы
+    // А щас попробуем сделать пятого босса!ы
 
     // console.log(LEVELS, 'levels in startgameTsting');
 

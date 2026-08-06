@@ -404,7 +404,7 @@ const GameCanvas: React.FC<GameCanvasProps> = ({
         isDead: false,
         hp: BLOODSEEKER_HP,
         maxHp: BLOODSEEKER_HP,
-        introState: 'FIGHT', // Immediate fight
+        introState: 'DORMANT', // Immediate fight
         introOffsetY: 0,
         introTimer: 0,
         bloodDropTimer: 0,
@@ -424,88 +424,8 @@ const GameCanvas: React.FC<GameCanvasProps> = ({
       });
       bossSpawnedRef.current = true;
     } else if (level === 5) {
-      // console.log('Spawning lvl 5...');
-      // console.log('spawning lvl 5', enemiesRef.current);
-
-      // // enemiesRef.current.push(ENTITY);
-      // // Враги на пятом уровне. Тут момент создания энтити. То есть, пушим в EnemiesRef loop.
-      // enemiesRef.current.push({
-      //   x: (GRID_WIDTH / 2) * TILE_SIZE - BLOODSEEKER_SIZE / 2,
-      //   y: (GRID_HEIGHT / 2) * TILE_SIZE - BLOODSEEKER_SIZE / 2,
-      //   width: BLOODSEEKER_SIZE,
-      //   height: BLOODSEEKER_SIZE,
-      //   direction: Direction.DOWN,
-      //   speed: BLOODSEEKER_BASE_SPEED,
-      //   id: 'BLOODSEEKER',
-      //   type: 'boss',
-      //   cooldown: 0,
-      //   isDead: false,
-      //   hp: BLOODSEEKER_HP,
-      //   maxHp: BLOODSEEKER_HP,
-      //   introState: 'DORMANT', // Immediate fight
-      //   introOffsetY: 0,
-      //   introTimer: 0,
-      //   bloodDropTimer: 0,
-      //   biteState: 'IDLE',
-      //   biteTimer: 0,
-      //   wireHitTimer: 0,
-      //   wireStayTimer: 0,
-      //   driftVx: 0,
-      //   driftVy: 0,
-      //   driftTimer: 0,
-      //   retreatTimer: 0,
-      //   huntAngle: 0,
-      //   rageTimer: 0,
-      //   chaosTimer: 0,
-      //   bigPoolTimer: 0,
-      //   tentacles: [], // Initialize empty
-      // });
-      // Такой же энтити можно использовать в игре.
-
       enemiesRef.current.push(VENOM);
 
-      // Если спавнить двоих то не багается и не зависает.
-
-      // console.log('Spawned level 5', enemiesRef.current);
-      // enemiesRef.current.push(ENTITY); //spawn empty ENTITY on lvl 5
-
-      // SPAWN VENOM
-
-      // enemiesRef.current.push({
-      //   x: (GRID_WIDTH / 2) * TILE_SIZE - BLOODSEEKER_SIZE / 2,
-      //   y: (GRID_HEIGHT / 2) * TILE_SIZE - BLOODSEEKER_SIZE / 2,
-      //   width: BLOODSEEKER_SIZE,
-      //   height: BLOODSEEKER_SIZE,
-      //   direction: Direction.DOWN,
-      //   speed: BLOODSEEKER_BASE_SPEED,
-      //   id: 'BLOODSEEKER',
-      //   type: 'boss',
-      //   cooldown: 0,
-      //   isDead: false,
-      //   hp: BLOODSEEKER_HP,
-      //   maxHp: BLOODSEEKER_HP,
-      //   introState: 'FIGHT', // Immediate fight
-      //   introOffsetY: 0,
-      //   introTimer: 0,
-      //   bloodDropTimer: 0,
-      //   biteState: 'IDLE',
-      //   biteTimer: 0,
-      //   wireHitTimer: 0,
-      //   wireStayTimer: 0,
-      //   driftVx: 0,
-      //   driftVy: 0,
-      //   driftTimer: 0,
-      //   retreatTimer: 0,
-      //   huntAngle: 0,
-      //   rageTimer: 0,
-      //   chaosTimer: 0,
-      //   bigPoolTimer: 0,
-      //   tentacles: [], // Initialize empty
-      // });
-
-      // Однако bloodseeker спавниться нормально..
-      //
-      // Почему-то замирает уровень при создании сущности VENOM. Почему-то.
       bossSpawnedRef.current = true;
     } else {
       bossSpawnedRef.current = false;
@@ -3725,42 +3645,6 @@ const GameCanvas: React.FC<GameCanvasProps> = ({
         // Body (Aggressive Red Shape)
         ctx.fillStyle = '#481820'; // Dark Red
 
-        // // Flash white if hit OR if in Rage
-        // const hitFlash = tank.wireHitTimer && tank.wireHitTimer > 0;
-        // const rageFlash = tank.rageTimer && tank.rageTimer > 0;
-
-        // if (hitFlash && Math.floor(Date.now() / 50) % 2 === 0) {
-        //   ctx.fillStyle = '#FFFFFF';
-        // } else if (rageFlash) {
-        //   // Pulse bright red in rage
-        //   const pulse = Math.floor(Date.now() / 100) % 2 === 0;
-        //   ctx.fillStyle = pulse ? '#FF0000' : '#8B0000';
-        // }
-
-        // // Main body
-        // ctx.fillRect(-tank.width / 2, -tank.height / 2 + 4, tank.width, tank.height - 8);
-
-        // // Treads
-        // ctx.fillStyle = '#220000'; // Almost black red
-        // ctx.fillRect(-tank.width / 2, -tank.height / 2, tank.width, 6); // Top tread
-        // ctx.fillRect(-tank.width / 2, tank.height / 2 - 6, tank.width, 6); // Bottom tread
-
-        // // Spikes (Melee Weapon) on the front (Right side in local space)
-        // // THESE ARE THE "GREY FANGS/TEETH"
-        // ctx.fillStyle = '#C0C0C0'; // Silver
-        // ctx.beginPath();
-        // Spike 1
-        // ctx.moveTo(tank.width / 2, -10);
-        // ctx.lineTo(tank.width / 2 + 15, -5);
-        // ctx.lineTo(tank.width / 2, 0);
-        // // Spike 2
-        // ctx.lineTo(tank.width / 2 + 20, 0); // Big center spike
-        // ctx.lineTo(tank.width / 2, 5);
-        // // Spike 3
-        // ctx.lineTo(tank.width / 2 + 15, 10);
-        // ctx.lineTo(tank.width / 2, 10);
-        // ctx.fill();
-
         // Turret (Non-functional but visual)
         ctx.fillStyle = '#FF0000';
         ctx.beginPath();
@@ -3880,6 +3764,7 @@ const GameCanvas: React.FC<GameCanvasProps> = ({
         }
 
         // Отрисовка тела танка BLOODSEEKERа
+        // BLOODSEEKER RENDER
         // Body (Aggressive Red Shape)
         ctx.fillStyle = '#FFFFFF'; // Dark Red
         // Flash white if hit OR if in Rage

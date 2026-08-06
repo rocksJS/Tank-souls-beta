@@ -83,6 +83,12 @@ const UIOverlay: React.FC<UIOverlayProps> = ({
       }
 
       if (e.code === 'Space' || e.code === 'Enter') {
+        if (gameState === GameState.VICTORY) {
+          // to next Level
+          setLevel(level + 1);
+          startGame();
+        }
+
         if (gameState === GameState.GAME_OVER) {
           if (!inputLocked) {
             if (gameOverSelection === 0) startGame();
@@ -129,7 +135,7 @@ const UIOverlay: React.FC<UIOverlayProps> = ({
     const isSelected = level === levelId;
 
     // Use consistent sizing and alignment
-    let baseClasses = 'text-lg transition-all duration-300 relative w-12 h-12 flex items-center justify-center ';
+    let baseClasses = 'text-lg transition-all duration-300 relative w-12 h-12 flex items-center justify-center cursor-pointer';
 
     if (!isUnlocked) {
       // LOCKED
@@ -206,7 +212,7 @@ const UIOverlay: React.FC<UIOverlayProps> = ({
             )}
 
             {/* Level Selector */}
-            <div className="mb-4 flex gap-4 justify-center items-center h-20">
+            <div className="mb-4 flex gap-4 justify-center items-center h-20 cursor-pointer">
               {renderLevelButton(1, 'I')}
               {renderLevelButton(2, 'II')}
               {renderLevelButton(3, 'III')}
@@ -227,7 +233,7 @@ const UIOverlay: React.FC<UIOverlayProps> = ({
               className="group relative px-10 py-3 bg-transparent hover:bg-gray-900 text-gray-300 font-serif text-xl border border-gray-600 hover:border-gray-400 transition-all duration-500 ease-in-out w-full max-w-xs mt-8 mb-2"
             >
               <span className="absolute inset-0 w-full h-full bg-gray-800/20 transform scale-x-0 group-hover:scale-x-100 transition-transform duration-500 origin-left"></span>
-              <span className="relative tracking-widest uppercase">Begin Testing</span>
+              <span className="relative tracking-widest uppercase">Endless mode</span>
             </button>
 
             {isGameInProgress && (
@@ -462,7 +468,7 @@ const UIOverlay: React.FC<UIOverlayProps> = ({
           <div className="w-64 h-px bg-yellow-900/50 mb-8"></div>
 
           <div className="flex flex-col gap-4 items-center">
-            {level < 4 ? (
+            {level < 5 ? (
               <button
                 onClick={() => {
                   setLevel(level + 1);

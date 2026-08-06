@@ -83,6 +83,7 @@ const App: React.FC = () => {
   }, [gameState, level, unlockedLevel]);
 
   const startGame = () => {
+    console.log('Started game');
     setGameSessionId((prev) => prev + 1); // добавляем +1 к количеству гейм сессий, число хранится так же как число смертей
     setGameState(GameState.PLAYING); // Start the game
     setEnemiesLeft(20);
@@ -151,6 +152,7 @@ const App: React.FC = () => {
   };
 
   const resumeGame = () => {
+    console.log('Resume game');
     setGameState(GameState.PLAYING);
   };
 

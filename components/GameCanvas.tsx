@@ -67,6 +67,7 @@ import {
   BLOODSEEKER_BIG_POOL_RADIUS,
   BLOODSEEKER_TENTACLE_COUNT,
   BLOODSEEKER_TENTACLE_MAX_LENGTH,
+  VENOM_SIZE,
 } from '../constants';
 import { Direction, GameState, Tank, TileType, Bullet, Explosion } from '../types';
 import { VENOM } from './bosses/bosses';
@@ -424,7 +425,23 @@ const GameCanvas: React.FC<GameCanvasProps> = ({
       });
       bossSpawnedRef.current = true;
     } else if (level === 5) {
-      enemiesRef.current.push(VENOM);
+      // spawn venom for lvl 5
+
+      enemiesRef.current.push({
+        x: (GRID_WIDTH / 2) * TILE_SIZE - BOSS_SIZE / 2,
+        y: TILE_SIZE * 2, // Starts at landing spot
+        width: BOSS_SIZE,
+        height: BOSS_SIZE,
+        direction: Direction.DOWN,
+        speed: BOSS_SPEED,
+        id: 'VENOM',
+        type: 'boss',
+        isDead: false,
+        hp: BOSS_HP,
+        maxHp: BOSS_HP,
+        cooldown: 0,
+        introState: 'DORMANT', // Waiting for fog clear спящий мод
+      });
 
       bossSpawnedRef.current = true;
     } else {
@@ -2381,6 +2398,9 @@ const GameCanvas: React.FC<GameCanvasProps> = ({
           // Skip generic boss logic for Sally
           return;
         } // END SALLY LOGIC
+
+        if (enemy.id === 'VENOM') {
+        }
 
         // Manage Defense Buff Timer
         if (enemy.defenseBuffTimer && enemy.defenseBuffTimer > 0) {

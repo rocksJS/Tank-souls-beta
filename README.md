@@ -2,6 +2,10 @@
 
 Tank Souls - souls-like arcade shooter. The game features is boss fights, there is 3 bosses with different mechanics and estus flask. Built with React, TypeScript, and Canvas.
 
+## Play in Browser
+
+https://rocksjs.github.io/Tank-souls-beta/
+
 <div align="center">
 <img alt="GHBanner" src="https://i.imgur.com/XEYuyXE.png" />
 <img alt="GHBanner" src="https://i.imgur.com/zyOFTrk.png" />

@@ -68,6 +68,19 @@ import {
   BLOODSEEKER_TENTACLE_COUNT,
   BLOODSEEKER_TENTACLE_MAX_LENGTH,
   VENOM_SIZE,
+  VENOM_BULLET_SPEED,
+  VENOM_BULLET_SIZE,
+  VENOM_SHOOT_COOLDOWN,
+  VENOM_PHASE2_SHOOT_COOLDOWN,
+  VENOM_SPREAD_COUNT,
+  VENOM_PHASE2_EXTRA_SHOTS,
+  VENOM_SPREAD_STEP,
+  VENOM_RING_COUNT,
+  VENOM_RING_COOLDOWN,
+  VENOM_POOL_DURATION,
+  VENOM_POOL_DROP_RATE,
+  VENOM_POOL_RADIUS,
+  VENOM_PHASE2_SPEED_MULT,
 } from '../constants';
 import { Direction, GameState, Tank, TileType, Bullet, Explosion } from '../types';
 import { VENOM } from './bosses/bosses';
@@ -257,20 +270,19 @@ const GameCanvas: React.FC<GameCanvasProps> = ({
       .map(() => Array(GRID_WIDTH).fill(0));
 
     // Explicitly set base and walls ONLY for Level 1
-    if (level === 1)
-      if (level === 1) {
-        // логика менять лвл после инициалиации
-      } else if (level === 2) {
-        // Level 2 Setup
-        setEnemiesLeft(1); // Only JUGG left
-      } else if (level === 3) {
-        // Level 3 Setup - Sally
-        setEnemiesLeft(1); // Only Sally left
-      } else if (level === 4) {
-        setEnemiesLeft(1); // BLOODSEEKER
-      } else if (level >= 5) {
-        setEnemiesLeft(1); // BLOODSEEKER
-      }
+    if (level === 1) {
+      // логика менять лвл после инициалиации
+    } else if (level === 2) {
+      // Level 2 Setup
+      setEnemiesLeft(1); // Only JUGG left
+    } else if (level === 3) {
+      // Level 3 Setup - Sally
+      setEnemiesLeft(1); // Only Sally left
+    } else if (level === 4) {
+      setEnemiesLeft(1); // BLOODSEEKER
+    } else if (level >= 5) {
+      setEnemiesLeft(1); // BOSS
+    }
 
     // Set HP values based on map
     for (let y = 0; y < GRID_HEIGHT; y++) {
@@ -425,22 +437,17 @@ const GameCanvas: React.FC<GameCanvasProps> = ({
       });
       bossSpawnedRef.current = true;
     } else if (level === 5) {
-      // spawn venom for lvl 5
-
+      // spawn venom for lvl 5 (fresh copy so restart always resets state)
       enemiesRef.current.push({
-        x: (GRID_WIDTH / 2) * TILE_SIZE - BOSS_SIZE / 2,
-        y: TILE_SIZE * 2, // Starts at landing spot
-        width: BOSS_SIZE,
-        height: BOSS_SIZE,
-        direction: Direction.DOWN,
-        speed: BOSS_SPEED,
-        id: 'VENOM',
-        type: 'boss',
-        isDead: false,
-        hp: BOSS_HP,
-        maxHp: BOSS_HP,
-        cooldown: 0,
-        introState: 'DORMANT', // Waiting for fog clear спящий мод
+        ...VENOM,
+        x: (GRID_WIDTH / 2) * TILE_SIZE - VENOM_SIZE / 2,
+        y: TILE_SIZE * 2,
+        introState: 'DORMANT',
+        introTimer: 0,
+        cooldown: 60,
+        venomPhase: 1,
+        venomPoolTimer: 0,
+        venomBurstTimer: 0,
       });
 
       bossSpawnedRef.current = true;
@@ -2399,7 +2406,145 @@ const GameCanvas: React.FC<GameCanvasProps> = ({
           return;
         } // END SALLY LOGIC
 
-        if (enemy.id === 'VENOM') {
+        // --- VENOM LOGIC (Level 5) ---
+        if (enemy.id === 'VENOM' && enemy.introState === 'FIGHT' && !player.isDead) {
+          const eCx = enemy.x + enemy.width / 2;
+          const eCy = enemy.y + enemy.height / 2;
+          const pCx = player.x + player.width / 2;
+          const pCy = player.y + player.height / 2;
+
+          const isPhase2 = enemy.hp <= enemy.maxHp / 2;
+          if (!enemy.venomPhase) enemy.venomPhase = 1;
+
+          // Phase 2 transition
+          if (isPhase2 && enemy.venomPhase === 1) {
+            enemy.venomPhase = 2;
+            enemy.venomBurstTimer = Math.floor(VENOM_RING_COOLDOWN / 2);
+            enemy.venomPoolTimer = 0;
+            explosionsRef.current.push({
+              x: eCx,
+              y: eCy,
+              id: Math.random().toString(),
+              stage: 30,
+              active: true,
+              type: 'impact',
+            });
+            for (let i = 0; i < 12; i++) {
+              const angle = (i / 12) * Math.PI * 2;
+              explosionsRef.current.push({
+                x: eCx + Math.cos(angle) * 30,
+                y: eCy + Math.sin(angle) * 30,
+                id: Math.random().toString(),
+                stage: 10,
+                active: true,
+                type: 'glitch',
+                color: '#7CFC00',
+              });
+            }
+          }
+
+          // Slow pursuit (faster in Phase 2)
+          const speed = enemy.speed * (isPhase2 ? VENOM_PHASE2_SPEED_MULT : 1);
+          let dx = 0;
+          let dy = 0;
+          if (Math.abs(eCx - pCx) > 8) dx = pCx > eCx ? speed : -speed;
+          if (Math.abs(eCy - pCy) > 8) dy = pCy > eCy ? speed : -speed;
+
+          if (dx !== 0 && !checkMapCollision({ ...enemy, x: enemy.x + dx }, 'boss')) {
+            enemy.x += dx;
+          }
+          if (dy !== 0 && !checkMapCollision({ ...enemy, y: enemy.y + dy }, 'boss')) {
+            enemy.y += dy;
+          }
+
+          // Facing (kept for consistency with other bosses)
+          if (Math.abs(pCx - eCx) > Math.abs(pCy - eCy)) {
+            enemy.direction = pCx > eCx ? Direction.RIGHT : Direction.LEFT;
+          } else {
+            enemy.direction = pCy > eCy ? Direction.DOWN : Direction.UP;
+          }
+
+          // Toxic trail: drops lingering venom pools under the boss
+          enemy.venomPoolTimer = (enemy.venomPoolTimer || 0) + 1;
+          const poolRate = isPhase2 ? Math.floor(VENOM_POOL_DROP_RATE * 0.6) : VENOM_POOL_DROP_RATE;
+          if (enemy.venomPoolTimer >= poolRate) {
+            enemy.venomPoolTimer = 0;
+            explosionsRef.current.push({
+              x: eCx,
+              y: eCy,
+              id: Math.random().toString(),
+              stage: VENOM_POOL_DURATION,
+              active: true,
+              type: 'venom_pool',
+            });
+          }
+
+          // Aimed venom fan
+          if (enemy.cooldown > 0) {
+            enemy.cooldown--;
+          } else {
+            const baseAngle = Math.atan2(pCy - eCy, pCx - eCx);
+            const shotCount = VENOM_SPREAD_COUNT + (isPhase2 ? VENOM_PHASE2_EXTRA_SHOTS : 0);
+            const half = (shotCount - 1) / 2;
+            const spawnDist = enemy.width / 2.5;
+
+            for (let i = 0; i < shotCount; i++) {
+              const angle = baseAngle + (i - half) * VENOM_SPREAD_STEP;
+              bulletsRef.current.push({
+                x: eCx + Math.cos(angle) * spawnDist - VENOM_BULLET_SIZE / 2,
+                y: eCy + Math.sin(angle) * spawnDist - VENOM_BULLET_SIZE / 2,
+                width: VENOM_BULLET_SIZE,
+                height: VENOM_BULLET_SIZE,
+                direction: Direction.DOWN,
+                speed: VENOM_BULLET_SPEED,
+                owner: 'boss',
+                active: true,
+                id: Math.random().toString(),
+                vx: Math.cos(angle) * VENOM_BULLET_SPEED,
+                vy: Math.sin(angle) * VENOM_BULLET_SPEED,
+                variant: 'venom',
+              });
+            }
+
+            enemy.cooldown = isPhase2 ? VENOM_PHASE2_SHOOT_COOLDOWN : VENOM_SHOOT_COOLDOWN;
+          }
+
+          // Phase 2: periodic radial burst
+          if (isPhase2) {
+            enemy.venomBurstTimer = (enemy.venomBurstTimer || 0) + 1;
+            if (enemy.venomBurstTimer >= VENOM_RING_COOLDOWN) {
+              enemy.venomBurstTimer = 0;
+              const offset = (Date.now() / 1000) % (Math.PI * 2);
+              const spawnDist = enemy.width / 2.5;
+
+              for (let i = 0; i < VENOM_RING_COUNT; i++) {
+                const angle = offset + (i / VENOM_RING_COUNT) * Math.PI * 2;
+                bulletsRef.current.push({
+                  x: eCx + Math.cos(angle) * spawnDist - VENOM_BULLET_SIZE / 2,
+                  y: eCy + Math.sin(angle) * spawnDist - VENOM_BULLET_SIZE / 2,
+                  width: VENOM_BULLET_SIZE,
+                  height: VENOM_BULLET_SIZE,
+                  direction: Direction.DOWN,
+                  speed: VENOM_BULLET_SPEED,
+                  owner: 'boss',
+                  active: true,
+                  id: Math.random().toString(),
+                  vx: Math.cos(angle) * VENOM_BULLET_SPEED,
+                  vy: Math.sin(angle) * VENOM_BULLET_SPEED,
+                  variant: 'venom',
+                });
+              }
+
+              explosionsRef.current.push({
+                x: eCx,
+                y: eCy,
+                id: Math.random().toString(),
+                stage: 20,
+                active: true,
+                type: 'impact',
+              });
+            }
+          }
         }
 
         // Manage Defense Buff Timer
@@ -2528,8 +2673,8 @@ const GameCanvas: React.FC<GameCanvasProps> = ({
           if (!checkMapCollision({ ...enemy, y: enemy.y + vy })) {
             enemy.y += vy;
           }
-        } else if (level !== 4) {
-          // Not Bloodseeker
+        } else if (level !== 4 && enemy.id !== 'VENOM') {
+          // Not Bloodseeker / Venom
           // PHASE 1: Normal Slow Tracking (JUGGERNAUT)
           if (!player.isDead) {
             const centerX = enemy.x + enemy.width / 2;
@@ -2558,7 +2703,7 @@ const GameCanvas: React.FC<GameCanvasProps> = ({
         }
 
         // Boss Shooting (Cardinal + Diagonals) - ONLY FOR JUGGERNAUT
-        if (enemy.id !== 'BLOODSEEKER') {
+        if (enemy.id !== 'BLOODSEEKER' && enemy.id !== 'VENOM') {
           if (enemy.cooldown > 0) enemy.cooldown--;
           else {
             // Determine cardinal direction
@@ -3073,6 +3218,40 @@ const GameCanvas: React.FC<GameCanvasProps> = ({
         }
       }
 
+      // VENOM POOL COLLISION CHECK (Lingering toxic puddle damages while active)
+      if ((exp as any).type === 'venom_pool' && exp.active && !playerRef.current.isDead) {
+        const pCx = playerRef.current.x + playerRef.current.width / 2;
+        const pCy = playerRef.current.y + playerRef.current.height / 2;
+        const dx = pCx - exp.x;
+        const dy = pCy - exp.y;
+        const dist = Math.sqrt(dx * dx + dy * dy);
+
+        if (dist < VENOM_POOL_RADIUS + playerRef.current.width / 2) {
+          if (!godModeRef.current && (!playerRef.current.invulnerabilityTimer || playerRef.current.invulnerabilityTimer <= 0)) {
+            playerRef.current.hp -= 1;
+            setPlayerHp(playerRef.current.hp);
+            playerRef.current.invulnerabilityTimer = 30;
+            if (playerRef.current.hp <= 0) {
+              playerRef.current.isDead = true;
+              setGameState(GameState.GAME_OVER);
+              onPlayerDeath();
+            }
+          }
+        }
+
+        // Small pop when the pool expires
+        if (exp.stage === 1) {
+          explosionsRef.current.push({
+            x: exp.x,
+            y: exp.y,
+            id: Math.random().toString(),
+            stage: 10,
+            active: true,
+            type: 'impact',
+          });
+        }
+      }
+
       if (exp.stage <= 0) exp.active = false;
     });
     explosionsRef.current = explosionsRef.current.filter((e) => e.active);
@@ -3567,183 +3746,70 @@ const GameCanvas: React.FC<GameCanvasProps> = ({
         return;
       }
 
-      //VENOM RENDER
-
+      // VENOM RENDER (toxic singularity)
       if (tank.id === 'VENOM') {
-        // console.log('tank', tank.id, tank, 'VENOM RENDER');
         const cx = drawX + tank.width / 2;
         const cy = drawY + tank.height / 2;
+        const isPhase2 = tank.venomPhase === 2 || tank.hp <= tank.maxHp / 2;
+        const time = Date.now() / 1000;
+        const pulse = Math.sin(time * (isPhase2 ? 6 : 3)) * 0.1 + 1;
 
         ctx.save();
         ctx.translate(cx, cy);
 
-        // я тут.
-        // пора оптимизировать танчики под мобилы ахах
-        // Rotation based on movement direction
-        let rot = 0;
-        switch (tank.direction) {
-          case Direction.RIGHT:
-            rot = 0;
-            break;
-          case Direction.DOWN:
-            rot = Math.PI / 2;
-            break;
-          case Direction.LEFT:
-            rot = Math.PI;
-            break;
-          case Direction.UP:
-            rot = -Math.PI / 2;
-            break;
-        }
-        ctx.rotate(rot);
-
-        // Далее идёт функция отрисовки "черной дыры", chatGPT
-        // ***********************
-        // Отрисовка тела "черной дыры"
-
-        // Центр (сингулярность)
-        ctx.fillStyle = '#000000';
+        // Outer toxic glow
+        ctx.fillStyle = isPhase2 ? 'rgba(166, 255, 0, 0.16)' : 'rgba(57, 255, 20, 0.12)';
         ctx.beginPath();
-        ctx.arc(0, 0, tank.width / 3, 0, Math.PI * 2);
+        ctx.arc(0, 0, (tank.width / 1.15) * pulse, 0, Math.PI * 2);
         ctx.fill();
 
-        // Легкое свечение (вместо сложного градиента — безопаснее)
-        ctx.fillStyle = 'rgba(80, 0, 120, 0.25)';
+        // Rotating accretion disk
+        ctx.save();
+        ctx.rotate(time * (isPhase2 ? 1.5 : 0.7));
+        ctx.fillStyle = isPhase2 ? 'rgba(180, 255, 40, 0.55)' : 'rgba(0, 220, 120, 0.45)';
         ctx.beginPath();
-        ctx.arc(0, 0, tank.width / 1.2, 0, Math.PI * 2);
+        ctx.ellipse(0, 0, (tank.width / 1.1) * pulse, tank.height / 4, 0, 0, Math.PI * 2);
         ctx.fill();
 
-        // Аккреционный диск (как "гусеницы", но эллипсом)
-        const time = Date.now() / 400;
-        const pulse = Math.sin(time) * 0.2 + 1;
-
-        // Верхняя часть диска
-        ctx.fillStyle = 'rgba(255, 80, 0, 0.6)';
+        ctx.fillStyle = 'rgba(60, 0, 90, 0.65)';
         ctx.beginPath();
-        ctx.ellipse(
-          0,
-          0,
-          (tank.width / 1.1) * pulse,
-          tank.height / 3,
-          time, // вращение
-          0,
-          Math.PI * 2
-        );
+        ctx.ellipse(0, 0, (tank.width / 1.5) * pulse, tank.height / 5, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        // Singularity core
+        ctx.fillStyle = '#050008';
+        ctx.beginPath();
+        ctx.arc(0, 0, tank.width / 3.2, 0, Math.PI * 2);
         ctx.fill();
 
-        // Нижняя часть диска (чуть темнее для глубины)
-        ctx.fillStyle = 'rgba(120, 0, 60, 0.5)';
-        ctx.beginPath();
-        ctx.ellipse(0, 0, (tank.width / 1.3) * pulse, tank.height / 4, time, 0, Math.PI * 2);
-        ctx.fill();
-
-        // Внутреннее "засасывание" (простые линии, как spikes)
-        ctx.strokeStyle = 'rgba(255,255,255,0.2)';
+        // Glowing event-horizon rim
+        ctx.strokeStyle = isPhase2 ? '#A6FF00' : '#39FF14';
         ctx.lineWidth = 2;
-
         ctx.beginPath();
-        for (let i = 0; i < 6; i++) {
-          const angle = (i / 6) * Math.PI * 2 + time;
-          const x1 = Math.cos(angle) * (tank.width / 2);
-          const y1 = Math.sin(angle) * (tank.height / 2);
-
-          ctx.moveTo(0, 0);
-          ctx.lineTo(x1, y1);
-        }
+        ctx.arc(0, 0, tank.width / 3.2, 0, Math.PI * 2);
         ctx.stroke();
 
-        //********************************************* */
-        // Тут заканчивается функция отрисовки "черной дыры", chatGPT
-
-        // Intense shake if preparing bite OR if in rage mode
-        if (tank.biteState === 'PRE_BITE' || (tank.rageTimer && tank.rageTimer > 0)) {
-          // Heavier shake
-          ctx.translate((Math.random() - 0.5) * 4, (Math.random() - 0.5) * 4);
+        // Orbiting venom globs
+        const orbCount = isPhase2 ? 8 : 6;
+        for (let i = 0; i < orbCount; i++) {
+          const angle = time * (isPhase2 ? 2.0 : 1.2) + (i / orbCount) * Math.PI * 2;
+          const dist = (tank.width / 2.2) * pulse + Math.sin(time * 3 + i) * 4;
+          const ox = Math.cos(angle) * dist;
+          const oy = Math.sin(angle) * dist;
+          ctx.fillStyle = isPhase2 ? 'rgba(200, 255, 80, 0.9)' : 'rgba(120, 255, 80, 0.8)';
+          ctx.beginPath();
+          ctx.arc(ox, oy, 3 + Math.sin(time * 4 + i) * 1.2, 0, Math.PI * 2);
+          ctx.fill();
         }
 
-        // Отрисовка тела танка BLOODSEEKERа
-        // Body (Aggressive Red Shape)
-        ctx.fillStyle = '#481820'; // Dark Red
-
-        // Turret (Non-functional but visual)
-        ctx.fillStyle = '#FF0000';
-        ctx.beginPath();
-        ctx.arc(-5, 0, 12, 0, Math.PI * 2);
-        ctx.fill();
-
-        // Blood Splatter Decor on Tank
-        ctx.fillStyle = '#500000';
-        ctx.beginPath();
-        ctx.arc(5, 5, 4, 0, Math.PI * 2);
-        ctx.arc(-8, -4, 3, 0, Math.PI * 2);
-        ctx.fill();
-
-        // MOUTH ANIMATION (JAW)
-        // Positioned at front (x > tank.width/2), larger than boss
-        if (tank.biteState === 'PRE_BITE' || tank.biteState === 'BITING') {
-          const jawSize = tank.width * 1.2;
-          const jawOffset = tank.width / 2;
-          const jawOpenAmount = tank.biteState === 'PRE_BITE' ? 20 + Math.sin(Date.now() / 50) * 5 : 25; // Wiggle or Wide open
-
-          ctx.save();
-          ctx.translate(jawOffset, 0); // Move to front
-
-          // Draw Upper Jaw
-          ctx.fillStyle = '#111'; // Inner Mouth
-          ctx.strokeStyle = '#8B0000'; // Flesh Rim
-          ctx.lineWidth = 2;
-
-          ctx.save();
-          ctx.rotate(-Math.PI / 8); // Tilt up slightly
-          ctx.translate(0, -jawOpenAmount / 2);
-
+        // Warning ring before firing
+        if (tank.cooldown > 0 && tank.cooldown < 15 && tank.introState === 'FIGHT') {
+          ctx.strokeStyle = `rgba(166, 255, 0, ${0.4 + Math.sin(time * 20) * 0.2})`;
+          ctx.lineWidth = 3;
           ctx.beginPath();
-          ctx.moveTo(0, 0);
-          ctx.lineTo(jawSize, -10); // Long snout
-          ctx.lineTo(jawSize - 5, 5);
-          ctx.lineTo(0, 5);
-          ctx.fill();
+          ctx.arc(0, 0, tank.width / 2 + 4, 0, Math.PI * 2);
           ctx.stroke();
-
-          // Upper Teeth
-          ctx.fillStyle = '#EEE';
-          for (let t = 0; t < 5; t++) {
-            const tx = 10 + t * 8;
-            ctx.beginPath();
-            ctx.moveTo(tx, 5);
-            ctx.lineTo(tx + 3, 15);
-            ctx.lineTo(tx + 6, 5);
-            ctx.fill();
-          }
-          ctx.restore();
-
-          // Draw Lower Jaw
-          ctx.save();
-          ctx.rotate(Math.PI / 8); // Tilt down slightly
-          ctx.translate(0, jawOpenAmount / 2);
-
-          ctx.fillStyle = '#111';
-          ctx.beginPath();
-          ctx.moveTo(0, 0);
-          ctx.lineTo(jawSize, 10);
-          ctx.lineTo(jawSize - 5, -5);
-          ctx.lineTo(0, -5);
-          ctx.fill();
-          ctx.stroke();
-
-          // Lower Teeth
-          ctx.fillStyle = '#EEE';
-          for (let t = 0; t < 5; t++) {
-            const tx = 12 + t * 8;
-            ctx.beginPath();
-            ctx.moveTo(tx, -5);
-            ctx.lineTo(tx + 3, -15);
-            ctx.lineTo(tx + 6, -5);
-            ctx.fill();
-          }
-          ctx.restore();
-
-          ctx.restore();
         }
 
         ctx.restore();
@@ -4090,6 +4156,25 @@ const GameCanvas: React.FC<GameCanvasProps> = ({
         ctx.fill();
 
         ctx.restore();
+      } else if (b.variant === 'venom') {
+        // Toxic venom glob
+        const cx = b.x + b.width / 2;
+        const cy = b.y + b.height / 2;
+
+        ctx.save();
+        ctx.shadowColor = '#39FF14';
+        ctx.shadowBlur = 8;
+        ctx.fillStyle = '#39FF14';
+        ctx.beginPath();
+        ctx.arc(cx, cy, b.width / 2, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = '#E8FFD0';
+        ctx.beginPath();
+        ctx.arc(cx - b.width / 6, cy - b.height / 6, b.width / 4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
       } else {
         ctx.fillStyle = COLORS.BULLET;
         ctx.beginPath();
@@ -4178,6 +4263,38 @@ const GameCanvas: React.FC<GameCanvasProps> = ({
           ctx.arc(bx, by, Math.random() * 8, 0, Math.PI * 2);
           ctx.fill();
         }
+      } else if ((exp as any).type === 'venom_pool') {
+        // Lingering toxic puddle
+        const lifeRatio = exp.stage / VENOM_POOL_DURATION;
+        const alpha = lifeRatio < 0.25 ? lifeRatio * 4 : 0.75;
+        const pulse = 1 + Math.sin(Date.now() / 180 + exp.x * 0.05) * 0.08;
+        const radius = VENOM_POOL_RADIUS * pulse;
+
+        ctx.save();
+        ctx.fillStyle = `rgba(40, 160, 30, ${alpha * 0.65})`;
+        ctx.beginPath();
+        ctx.arc(exp.x, exp.y, radius, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = `rgba(166, 255, 60, ${alpha})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(exp.x, exp.y, radius, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Bubbles
+        ctx.fillStyle = `rgba(120, 255, 40, ${alpha * 0.6})`;
+        const bubbleTime = Date.now() / 300;
+        for (let i = 0; i < 4; i++) {
+          const angle = i * 1.7 + bubbleTime + exp.x * 0.01;
+          const dist = radius * 0.5;
+          const bx = exp.x + Math.cos(angle) * dist;
+          const by = exp.y + Math.sin(angle) * dist;
+          ctx.beginPath();
+          ctx.arc(bx, by, 2 + Math.sin(bubbleTime * 2 + i) * 1, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
       } else if ((exp as any).type === 'fire') {
         // Fire Particles (Sally)
         const alpha = exp.stage / 30;
@@ -4296,6 +4413,11 @@ const GameCanvas: React.FC<GameCanvasProps> = ({
         const pulseSpeed = 200 + hpRatio * 800;
         const isRed = Math.floor(time / pulseSpeed) % 2 === 0;
         fillColor = isRed ? '#8B0000' : '#FF0000';
+      } else if (boss.id === 'VENOM') {
+        const isPhase2 = boss.venomPhase === 2 || boss.hp <= boss.maxHp / 2;
+        const pulseSpeed = isPhase2 ? 160 : 360;
+        const bright = Math.floor(time / pulseSpeed) % 2 === 0;
+        fillColor = isPhase2 ? (bright ? '#A6FF00' : '#39FF14') : bright ? '#2E8B57' : '#39FF14';
       } else {
         // Juggernaut
         const isEnraged = boss.hp <= boss.maxHp / 2;

@@ -1,13 +1,13 @@
-import { BOSS_HP, BOSS_SIZE, BOSS_SPEED, GRID_WIDTH, TILE_SIZE } from '@/constants';
-import { Direction } from '@/types';
+import { GRID_WIDTH, TILE_SIZE, VENOM_HP, VENOM_SIZE, VENOM_SPEED } from '@/constants';
+import { Direction, Tank } from '@/types';
 
-export const VENOM = {
-  x: (GRID_WIDTH / 2) * TILE_SIZE - BOSS_SIZE / 2,
+export const VENOM: Tank = {
+  x: (GRID_WIDTH / 2) * TILE_SIZE - VENOM_SIZE / 2,
   y: TILE_SIZE * 2, // Starts at landing spot
-  width: BOSS_SIZE,
-  height: BOSS_SIZE,
+  width: VENOM_SIZE,
+  height: VENOM_SIZE,
   direction: Direction.DOWN,
-  speed: BOSS_SPEED,
+  speed: VENOM_SPEED,
   id: 'VENOM',
   type: 'boss',
   isDead: false,
@@ -17,9 +17,15 @@ export const VENOM = {
 
   // 08.04.2026 ща буду доделывать движок
 
-  hp: BOSS_HP,
-  maxHp: BOSS_HP,
+  hp: VENOM_HP,
+  maxHp: VENOM_HP,
   // основные параметры
-  cooldown: 0,
+  cooldown: 60,
   introState: 'DORMANT', // Waiting for fog clear спящий мод
+  introOffsetY: 0,
+  introTimer: 0,
+  // Venom Mechanics
+  venomPhase: 1,
+  venomPoolTimer: 0,
+  venomBurstTimer: 0,
 };

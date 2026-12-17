@@ -94,6 +94,11 @@ export interface Tank extends Entity {
   bigPoolTimer?: number; // Cooldown for Phase 2 Big Pool ability
   tentacles?: Tentacle[]; // Phase 2 Tentacles
 
+  // Venom Mechanics
+  venomPhase?: 1 | 2; // 1 = normal, 2 = enraged (HP <= 50%)
+  venomPoolTimer?: number; // Timer for dropping toxic pools
+  venomBurstTimer?: number; // Timer for Phase 2 radial burst
+
   // Player Mechanics
   invulnerabilityTimer?: number; // Frames of invincibility (0.5s = 30 frames)
 }
@@ -103,7 +108,7 @@ export interface Bullet extends Entity {
   active: boolean;
   vx?: number; // Velocity X for free-angle movement
   vy?: number; // Velocity Y for free-angle movement
-  variant?: 'standard' | 'glasscannon' | 'red_snake' | 'moon_disc'; // New variant for special attacks
+  variant?: 'standard' | 'glasscannon' | 'red_snake' | 'moon_disc' | 'venom'; // New variant for special attacks
   bounceCount?: number; // For moon_disc
   homing?: boolean; // For Bloodseeker blood missiles
   homingTurnRate?: number; // How fast it turns
@@ -125,7 +130,8 @@ export interface Explosion extends Position {
     | 'portal'
     | 'blood_pool'
     | 'saliva'
-    | 'big_blood_pool';
+    | 'big_blood_pool'
+    | 'venom_pool';
   vx?: number;
   vy?: number;
   color?: string;

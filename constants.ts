@@ -65,6 +65,18 @@ export const VENOM_SIZE = TANK_SIZE * 3.5; // ~98
 export const VENOM_HP = 30; // REDUCED BY 50% (was 60)
 export const VENOM_SPEED = 0.5;
 export const VENOM_BULLET_SPEED = BOSS_BULLET_SPEED * 0.85; // Reduced by 15%
+export const VENOM_BULLET_SIZE = BULLET_SIZE + 2;
+export const VENOM_SHOOT_COOLDOWN = 100;
+export const VENOM_PHASE2_SHOOT_COOLDOWN = 65;
+export const VENOM_SPREAD_COUNT = 5;
+export const VENOM_PHASE2_EXTRA_SHOTS = 2;
+export const VENOM_SPREAD_STEP = Math.PI / 12; // 15 degrees between shots
+export const VENOM_RING_COUNT = 12;
+export const VENOM_RING_COOLDOWN = 150;
+export const VENOM_POOL_DURATION = 180; // 3 seconds
+export const VENOM_POOL_DROP_RATE = 140; // ~2.3 seconds between pools
+export const VENOM_POOL_RADIUS = 36;
+export const VENOM_PHASE2_SPEED_MULT = 1.5;
 
 // Boss Phase 2 - Glasscannon Ability
 export const GLASSCANNON_COOLDOWN = 12 * 60; // 12 seconds * 60 FPS

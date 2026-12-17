@@ -81,6 +81,22 @@ import {
   VENOM_POOL_DROP_RATE,
   VENOM_POOL_RADIUS,
   VENOM_PHASE2_SPEED_MULT,
+  VENOM_CHAOS_MIN_INTERVAL,
+  VENOM_CHAOS_MAX_INTERVAL,
+  VENOM_CHAOS_SPEED_MIN,
+  VENOM_CHAOS_SPEED_MAX,
+  VENOM_CHAOS_DASH_SPEED_MIN,
+  VENOM_CHAOS_DASH_SPEED_MAX,
+  VENOM_CHAOS_DASH_CHANCE,
+  VENOM_CHAOS_AIM_CHANCE,
+  VENOM_BLACKHOLE_INTERVAL,
+  VENOM_BLACKHOLE_CAPTURE_DURATION,
+  VENOM_BLACKHOLE_ORBIT_DURATION,
+  VENOM_BLACKHOLE_ORBIT_RADIUS,
+  VENOM_BLACKHOLE_ORBIT_SPEED,
+  VENOM_BLACKHOLE_LAUNCH_TURN_RATE,
+  VENOM_BLACKHOLE_LAUNCH_ARC_OFFSET,
+  VENOM_BLACKHOLE_LAUNCH_STAGGER,
 } from '../constants';
 import { Direction, GameState, Tank, TileType, Bullet, Explosion } from '../types';
 import { VENOM } from './bosses/bosses';
@@ -448,6 +464,12 @@ const GameCanvas: React.FC<GameCanvasProps> = ({
         venomPhase: 1,
         venomPoolTimer: 0,
         venomBurstTimer: 0,
+        venomMoveTimer: 0,
+        venomMoveVx: 0,
+        venomMoveVy: 0,
+        venomEventTimer: 0,
+        venomEventActive: false,
+        venomEventElapsed: 0,
       });
 
       bossSpawnedRef.current = true;
@@ -2421,6 +2443,12 @@ const GameCanvas: React.FC<GameCanvasProps> = ({
             enemy.venomPhase = 2;
             enemy.venomBurstTimer = Math.floor(VENOM_RING_COOLDOWN / 2);
             enemy.venomPoolTimer = 0;
+            enemy.venomMoveTimer = 0;
+            enemy.venomMoveVx = 0;
+            enemy.venomMoveVy = 0;
+            enemy.venomEventTimer = 0;
+            enemy.venomEventActive = false;
+            enemy.venomEventElapsed = 0;
             explosionsRef.current.push({
               x: eCx,
               y: eCy,
@@ -2443,25 +2471,160 @@ const GameCanvas: React.FC<GameCanvasProps> = ({
             }
           }
 
-          // Slow pursuit (faster in Phase 2)
-          const speed = enemy.speed * (isPhase2 ? VENOM_PHASE2_SPEED_MULT : 1);
-          let dx = 0;
-          let dy = 0;
-          if (Math.abs(eCx - pCx) > 8) dx = pCx > eCx ? speed : -speed;
-          if (Math.abs(eCy - pCy) > 8) dy = pCy > eCy ? speed : -speed;
+          // Phase 2: Black Hole event every 15 seconds
+          if (isPhase2) {
+            enemy.venomEventTimer = (enemy.venomEventTimer || 0) + 1;
 
-          if (dx !== 0 && !checkMapCollision({ ...enemy, x: enemy.x + dx }, 'boss')) {
-            enemy.x += dx;
-          }
-          if (dy !== 0 && !checkMapCollision({ ...enemy, y: enemy.y + dy }, 'boss')) {
-            enemy.y += dy;
+            if (enemy.venomEventActive) {
+              enemy.venomEventElapsed = (enemy.venomEventElapsed || 0) + 1;
+
+              // Pull-in finished -> all captured projectiles start orbiting
+              if (enemy.venomEventElapsed === VENOM_BLACKHOLE_CAPTURE_DURATION) {
+                bulletsRef.current.forEach((b) => {
+                  if (b.venomOrbitState === 'CAPTURE') {
+                    b.venomOrbitState = 'ORBIT';
+                  }
+                });
+              }
+
+              // Orbit finished -> release projectiles along curved paths toward the player
+              if (enemy.venomEventElapsed >= VENOM_BLACKHOLE_CAPTURE_DURATION + VENOM_BLACKHOLE_ORBIT_DURATION) {
+                enemy.venomEventActive = false;
+                enemy.venomEventElapsed = 0;
+
+                let launchIndex = 0;
+                bulletsRef.current.forEach((b) => {
+                  if (b.venomOrbitState === 'ORBIT') {
+                    b.venomOrbitState = 'LAUNCH';
+                    b.venomOrbitDelay = launchIndex * VENOM_BLACKHOLE_LAUNCH_STAGGER;
+                    b.venomArcDir = launchIndex % 2 === 0 ? 1 : -1;
+                    b.venomArcAngle = undefined;
+                    b.venomArcTargetX = undefined;
+                    b.venomArcTargetY = undefined;
+                    launchIndex++;
+                  }
+                });
+
+                explosionsRef.current.push({
+                  x: eCx,
+                  y: eCy,
+                  id: Math.random().toString(),
+                  stage: 30,
+                  active: true,
+                  type: 'impact',
+                });
+              }
+            } else if (enemy.venomEventTimer >= VENOM_BLACKHOLE_INTERVAL) {
+              enemy.venomEventTimer = 0;
+              enemy.venomEventActive = true;
+              enemy.venomEventElapsed = 0;
+
+              // Capture every existing boss projectile
+              let captureIndex = 0;
+              bulletsRef.current.forEach((b) => {
+                if (b.active && b.owner === 'boss' && !b.venomOrbitState) {
+                  const bCx = b.x + b.width / 2;
+                  const bCy = b.y + b.height / 2;
+                  const dx = bCx - eCx;
+                  const dy = bCy - eCy;
+
+                  b.venomOrbitState = 'CAPTURE';
+                  b.venomOrbitAngle = Math.atan2(dy, dx);
+                  b.venomOrbitRadius = Math.sqrt(dx * dx + dy * dy);
+                  b.venomOrbitTargetRadius = VENOM_BLACKHOLE_ORBIT_RADIUS + (captureIndex % 3) * 12;
+                  b.venomOrbitSpeed = VENOM_BLACKHOLE_ORBIT_SPEED + (captureIndex % 4) * 0.008;
+                  captureIndex++;
+                }
+              });
+
+              explosionsRef.current.push({
+                x: eCx,
+                y: eCy,
+                id: Math.random().toString(),
+                stage: 30,
+                active: true,
+                type: 'impact',
+              });
+            }
           }
 
-          // Facing (kept for consistency with other bosses)
-          if (Math.abs(pCx - eCx) > Math.abs(pCy - eCy)) {
-            enemy.direction = pCx > eCx ? Direction.RIGHT : Direction.LEFT;
+          if (!isPhase2) {
+            // Phase 1: slow pursuit
+            const speed = enemy.speed;
+            let dx = 0;
+            let dy = 0;
+            if (Math.abs(eCx - pCx) > 8) dx = pCx > eCx ? speed : -speed;
+            if (Math.abs(eCy - pCy) > 8) dy = pCy > eCy ? speed : -speed;
+
+            if (dx !== 0 && !checkMapCollision({ ...enemy, x: enemy.x + dx }, 'boss')) {
+              enemy.x += dx;
+            }
+            if (dy !== 0 && !checkMapCollision({ ...enemy, y: enemy.y + dy }, 'boss')) {
+              enemy.y += dy;
+            }
+
+            // Facing (kept for consistency with other bosses)
+            if (Math.abs(pCx - eCx) > Math.abs(pCy - eCy)) {
+              enemy.direction = pCx > eCx ? Direction.RIGHT : Direction.LEFT;
+            } else {
+              enemy.direction = pCy > eCy ? Direction.DOWN : Direction.UP;
+            }
           } else {
-            enemy.direction = pCy > eCy ? Direction.DOWN : Direction.UP;
+            // Phase 2: chaotic, unpredictable movement
+            enemy.venomMoveTimer = (enemy.venomMoveTimer || 0) - 1;
+
+            if (enemy.venomMoveTimer <= 0 || (enemy.venomMoveVx === undefined && enemy.venomMoveVy === undefined)) {
+              // Usually a completely random direction; sometimes a feint toward the player with wide noise
+              let angle = Math.random() * Math.PI * 2;
+              if (Math.random() < VENOM_CHAOS_AIM_CHANCE) {
+                angle = Math.atan2(pCy - eCy, pCx - eCx) + (Math.random() - 0.5) * Math.PI * 1.5;
+              }
+
+              const isDash = Math.random() < VENOM_CHAOS_DASH_CHANCE;
+              const speedMult = isDash
+                ? VENOM_CHAOS_DASH_SPEED_MIN + Math.random() * (VENOM_CHAOS_DASH_SPEED_MAX - VENOM_CHAOS_DASH_SPEED_MIN)
+                : VENOM_CHAOS_SPEED_MIN + Math.random() * (VENOM_CHAOS_SPEED_MAX - VENOM_CHAOS_SPEED_MIN);
+              const moveSpeed = enemy.speed * VENOM_PHASE2_SPEED_MULT * speedMult;
+
+              enemy.venomMoveVx = Math.cos(angle) * moveSpeed;
+              enemy.venomMoveVy = Math.sin(angle) * moveSpeed;
+              enemy.venomMoveTimer =
+                VENOM_CHAOS_MIN_INTERVAL +
+                Math.floor(Math.random() * (VENOM_CHAOS_MAX_INTERVAL - VENOM_CHAOS_MIN_INTERVAL + 1));
+
+              // Face actual movement direction
+              if (Math.abs(enemy.venomMoveVx) > Math.abs(enemy.venomMoveVy)) {
+                enemy.direction = enemy.venomMoveVx > 0 ? Direction.RIGHT : Direction.LEFT;
+              } else {
+                enemy.direction = enemy.venomMoveVy > 0 ? Direction.DOWN : Direction.UP;
+              }
+            }
+
+            const vx = enemy.venomMoveVx || 0;
+            const vy = enemy.venomMoveVy || 0;
+            let blocked = false;
+
+            if (vx !== 0) {
+              if (!checkMapCollision({ ...enemy, x: enemy.x + vx }, 'boss')) {
+                enemy.x += vx;
+              } else {
+                blocked = true;
+              }
+            }
+            if (vy !== 0) {
+              if (!checkMapCollision({ ...enemy, y: enemy.y + vy }, 'boss')) {
+                enemy.y += vy;
+              } else {
+                blocked = true;
+              }
+            }
+
+            // Hit a wall/obstacle: immediately pick a new chaotic direction next frame
+            if (blocked) {
+              enemy.venomMoveTimer = 0;
+              enemy.venomMoveVx = 0;
+              enemy.venomMoveVy = 0;
+            }
           }
 
           // Toxic trail: drops lingering venom pools under the boss
@@ -2479,10 +2642,10 @@ const GameCanvas: React.FC<GameCanvasProps> = ({
             });
           }
 
-          // Aimed venom fan
+          // Aimed venom fan (paused while channeling the Black Hole)
           if (enemy.cooldown > 0) {
             enemy.cooldown--;
-          } else {
+          } else if (!enemy.venomEventActive) {
             const baseAngle = Math.atan2(pCy - eCy, pCx - eCx);
             const shotCount = VENOM_SPREAD_COUNT + (isPhase2 ? VENOM_PHASE2_EXTRA_SHOTS : 0);
             const half = (shotCount - 1) / 2;
@@ -2509,8 +2672,8 @@ const GameCanvas: React.FC<GameCanvasProps> = ({
             enemy.cooldown = isPhase2 ? VENOM_PHASE2_SHOOT_COOLDOWN : VENOM_SHOOT_COOLDOWN;
           }
 
-          // Phase 2: periodic radial burst
-          if (isPhase2) {
+          // Phase 2: periodic radial burst (paused while channeling the Black Hole)
+          if (isPhase2 && !enemy.venomEventActive) {
             enemy.venomBurstTimer = (enemy.venomBurstTimer || 0) + 1;
             if (enemy.venomBurstTimer >= VENOM_RING_COOLDOWN) {
               enemy.venomBurstTimer = 0;
@@ -2807,8 +2970,87 @@ const GameCanvas: React.FC<GameCanvasProps> = ({
     bulletsRef.current.forEach((bullet) => {
       if (!bullet.active) return;
 
+      // --- VENOM BLACK HOLE EVENT: CAPTURE / ORBIT / CURVED LAUNCH ---
+      if (bullet.venomOrbitState) {
+        const venomBoss = enemiesRef.current.find((e) => e.id === 'VENOM' && !e.isDead);
+
+        if (!venomBoss) {
+          // Boss died during the event — captured projectiles simply vanish
+          bullet.active = false;
+          return;
+        }
+
+        const bCx = venomBoss.x + venomBoss.width / 2;
+        const bCy = venomBoss.y + venomBoss.height / 2;
+
+        if (bullet.venomOrbitState === 'CAPTURE' || bullet.venomOrbitState === 'ORBIT') {
+          const targetRadius = bullet.venomOrbitTargetRadius || VENOM_BLACKHOLE_ORBIT_RADIUS;
+          const currentRadius = bullet.venomOrbitRadius ?? targetRadius;
+          const pull = bullet.venomOrbitState === 'CAPTURE' ? 0.09 : 0.15;
+          const nextRadius = currentRadius + (targetRadius - currentRadius) * pull;
+
+          bullet.venomOrbitRadius = nextRadius;
+          bullet.venomOrbitAngle = (bullet.venomOrbitAngle || 0) + (bullet.venomOrbitSpeed || VENOM_BLACKHOLE_ORBIT_SPEED);
+          bullet.x = bCx + Math.cos(bullet.venomOrbitAngle) * nextRadius - bullet.width / 2;
+          bullet.y = bCy + Math.sin(bullet.venomOrbitAngle) * nextRadius - bullet.height / 2;
+          return; // Captured bullets do not collide or damage while orbiting
+        }
+
+        if (bullet.venomOrbitState === 'LAUNCH') {
+          // Staggered release: keep orbiting until this projectile's delay expires
+          if ((bullet.venomOrbitDelay || 0) > 0) {
+            bullet.venomOrbitDelay = (bullet.venomOrbitDelay || 0) - 1;
+            const targetRadius = bullet.venomOrbitTargetRadius || VENOM_BLACKHOLE_ORBIT_RADIUS;
+            bullet.venomOrbitRadius = targetRadius;
+            bullet.venomOrbitAngle = (bullet.venomOrbitAngle || 0) + (bullet.venomOrbitSpeed || VENOM_BLACKHOLE_ORBIT_SPEED);
+            bullet.x = bCx + Math.cos(bullet.venomOrbitAngle) * targetRadius - bullet.width / 2;
+            bullet.y = bCy + Math.sin(bullet.venomOrbitAngle) * targetRadius - bullet.height / 2;
+            return;
+          }
+
+          // Curved flight toward the position where the player was at launch time
+          const bCenterX = bullet.x + bullet.width / 2;
+          const bCenterY = bullet.y + bullet.height / 2;
+
+          if (bullet.venomArcAngle === undefined) {
+            // Lock the target point once, on launch
+            bullet.venomArcTargetX = playerRef.current.x + playerRef.current.width / 2;
+            bullet.venomArcTargetY = playerRef.current.y + playerRef.current.height / 2;
+
+            const toTarget = Math.atan2(bullet.venomArcTargetY - bCenterY, bullet.venomArcTargetX - bCenterX);
+            bullet.venomArcAngle = toTarget + (bullet.venomArcDir || 1) * VENOM_BLACKHOLE_LAUNCH_ARC_OFFSET;
+          }
+
+          const targetX = bullet.venomArcTargetX ?? bCenterX;
+          const targetY = bullet.venomArcTargetY ?? bCenterY;
+          const toTargetX = targetX - bCenterX;
+          const toTargetY = targetY - bCenterY;
+          const distToTarget = Math.sqrt(toTargetX * toTargetX + toTargetY * toTargetY);
+          const dirX = Math.cos(bullet.venomArcAngle);
+          const dirY = Math.sin(bullet.venomArcAngle);
+          const isApproachingTarget = dirX * toTargetX + dirY * toTargetY > 0;
+
+          // Only steer while the fixed target point is still ahead; after passing it, fly straight
+          if (distToTarget > 4 && isApproachingTarget) {
+            const targetAngle = Math.atan2(toTargetY, toTargetX);
+            let diff = targetAngle - bullet.venomArcAngle;
+            while (diff > Math.PI) diff -= Math.PI * 2;
+            while (diff < -Math.PI) diff += Math.PI * 2;
+
+            const turn = Math.max(-VENOM_BLACKHOLE_LAUNCH_TURN_RATE, Math.min(VENOM_BLACKHOLE_LAUNCH_TURN_RATE, diff));
+            bullet.venomArcAngle += turn;
+          }
+
+          const launchSpeed = bullet.speed || VENOM_BULLET_SPEED;
+          bullet.vx = Math.cos(bullet.venomArcAngle) * launchSpeed;
+          bullet.vy = Math.sin(bullet.venomArcAngle) * launchSpeed;
+          bullet.x += bullet.vx;
+          bullet.y += bullet.vy;
+        }
+      }
+
       // --- HOMING MISSILE LOGIC ---
-      if (bullet.homing && !playerRef.current.isDead) {
+      if (bullet.homing && !bullet.venomOrbitState && !playerRef.current.isDead) {
         const bx = bullet.x + bullet.width / 2;
         const by = bullet.y + bullet.height / 2;
         const px = playerRef.current.x + playerRef.current.width / 2;
@@ -2917,15 +3159,17 @@ const GameCanvas: React.FC<GameCanvasProps> = ({
         return; // Skip standard bullet logic
       }
 
-      // Standard Movement
-      if (bullet.vx !== undefined && bullet.vy !== undefined) {
-        bullet.x += bullet.vx;
-        bullet.y += bullet.vy;
-      } else {
-        if (bullet.direction === Direction.UP) bullet.y -= bullet.speed;
-        else if (bullet.direction === Direction.DOWN) bullet.y += bullet.speed;
-        else if (bullet.direction === Direction.LEFT) bullet.x -= bullet.speed;
-        else if (bullet.direction === Direction.RIGHT) bullet.x += bullet.speed;
+      // Standard Movement (venom event projectiles move in their own block above)
+      if (!bullet.venomOrbitState) {
+        if (bullet.vx !== undefined && bullet.vy !== undefined) {
+          bullet.x += bullet.vx;
+          bullet.y += bullet.vy;
+        } else {
+          if (bullet.direction === Direction.UP) bullet.y -= bullet.speed;
+          else if (bullet.direction === Direction.DOWN) bullet.y += bullet.speed;
+          else if (bullet.direction === Direction.LEFT) bullet.x -= bullet.speed;
+          else if (bullet.direction === Direction.RIGHT) bullet.x += bullet.speed;
+        }
       }
 
       // Screen Bounds (Standard bullets die)
@@ -3074,8 +3318,17 @@ const GameCanvas: React.FC<GameCanvasProps> = ({
         const bullet1 = bulletsRef.current[i];
         const bullet2 = bulletsRef.current[j];
 
+        const isOrbiting = (b: Bullet) => b.venomOrbitState === 'CAPTURE' || b.venomOrbitState === 'ORBIT';
+
         // ← ИСПРАВЛЕНИЕ: + проверка разных владельцев (player/enemy/boss)
-        if (bullet1.active && bullet2.active && checkRectCollision(bullet1, bullet2) && bullet1.owner !== bullet2.owner) {
+        if (
+          bullet1.active &&
+          bullet2.active &&
+          checkRectCollision(bullet1, bullet2) &&
+          bullet1.owner !== bullet2.owner &&
+          !isOrbiting(bullet1) &&
+          !isOrbiting(bullet2)
+        ) {
           bulletCollisionIndices.push(i, j);
 
           // Центр столкновения
@@ -3803,6 +4056,44 @@ const GameCanvas: React.FC<GameCanvasProps> = ({
           ctx.fill();
         }
 
+        // Black Hole event visuals
+        const eventActive = !!tank.venomEventActive;
+        const eventSoon =
+          tank.venomPhase === 2 &&
+          !eventActive &&
+          (tank.venomEventTimer || 0) > VENOM_BLACKHOLE_INTERVAL - 60 &&
+          tank.introState === 'FIGHT';
+
+        if (eventActive) {
+          ctx.save();
+          ctx.rotate(-time * 4);
+          for (let ring = 0; ring < 3; ring++) {
+            const r = tank.width / 2 + 12 + ring * 16 + Math.sin(time * 8 + ring) * 4;
+            ctx.strokeStyle = `rgba(166, 255, 0, ${0.55 - ring * 0.12})`;
+            ctx.lineWidth = 3 - ring * 0.5;
+            ctx.beginPath();
+            ctx.arc(0, 0, r, ring * 1.8, ring * 1.8 + Math.PI * 1.25);
+            ctx.stroke();
+          }
+          ctx.restore();
+
+          // Bright event-horizon pulse
+          ctx.strokeStyle = `rgba(230, 255, 170, ${0.45 + Math.sin(time * 15) * 0.25})`;
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.arc(0, 0, tank.width / 2.6, 0, Math.PI * 2);
+          ctx.stroke();
+        } else if (eventSoon) {
+          // Telegraph the upcoming Black Hole event
+          ctx.strokeStyle = `rgba(166, 255, 0, ${0.35 + Math.sin(time * 20) * 0.25})`;
+          ctx.lineWidth = 3;
+          ctx.setLineDash([8, 6]);
+          ctx.beginPath();
+          ctx.arc(0, 0, tank.width / 2 + 10, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+
         // Warning ring before firing
         if (tank.cooldown > 0 && tank.cooldown < 15 && tank.introState === 'FIGHT') {
           ctx.strokeStyle = `rgba(166, 255, 0, ${0.4 + Math.sin(time * 20) * 0.2})`;
@@ -4162,6 +4453,17 @@ const GameCanvas: React.FC<GameCanvasProps> = ({
         const cy = b.y + b.height / 2;
 
         ctx.save();
+
+        // Curved flight trail during Black Hole launch
+        if (b.venomOrbitState === 'LAUNCH' && b.venomArcAngle !== undefined) {
+          ctx.strokeStyle = 'rgba(124, 252, 0, 0.4)';
+          ctx.lineWidth = Math.max(2, b.width * 0.6);
+          ctx.beginPath();
+          ctx.moveTo(cx, cy);
+          ctx.lineTo(cx - Math.cos(b.venomArcAngle) * b.width * 1.8, cy - Math.sin(b.venomArcAngle) * b.width * 1.8);
+          ctx.stroke();
+        }
+
         ctx.shadowColor = '#39FF14';
         ctx.shadowBlur = 8;
         ctx.fillStyle = '#39FF14';

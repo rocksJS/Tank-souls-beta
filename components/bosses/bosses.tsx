@@ -28,4 +28,10 @@ export const VENOM: Tank = {
   venomPhase: 1,
   venomPoolTimer: 0,
   venomBurstTimer: 0,
+  venomMoveTimer: 0,
+  venomMoveVx: 0,
+  venomMoveVy: 0,
+  venomEventTimer: 0,
+  venomEventActive: false,
+  venomEventElapsed: 0,
 };

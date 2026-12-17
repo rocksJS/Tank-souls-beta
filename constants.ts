@@ -66,17 +66,37 @@ export const VENOM_HP = 30; // REDUCED BY 50% (was 60)
 export const VENOM_SPEED = 0.5;
 export const VENOM_BULLET_SPEED = BOSS_BULLET_SPEED * 0.85; // Reduced by 15%
 export const VENOM_BULLET_SIZE = BULLET_SIZE + 2;
-export const VENOM_SHOOT_COOLDOWN = 100;
-export const VENOM_PHASE2_SHOOT_COOLDOWN = 65;
+// Overall attack speed reduced by 15% (cooldowns are stretched by 1 / 0.85)
+export const VENOM_ATTACK_SPEED_MULT = 0.85;
+export const VENOM_SHOOT_COOLDOWN = Math.round(100 / VENOM_ATTACK_SPEED_MULT); // ~118
+export const VENOM_PHASE2_SHOOT_COOLDOWN = Math.round(65 / VENOM_ATTACK_SPEED_MULT); // ~76
 export const VENOM_SPREAD_COUNT = 5;
 export const VENOM_PHASE2_EXTRA_SHOTS = 2;
 export const VENOM_SPREAD_STEP = Math.PI / 12; // 15 degrees between shots
 export const VENOM_RING_COUNT = 12;
-export const VENOM_RING_COOLDOWN = 150;
+export const VENOM_RING_COOLDOWN = Math.round(150 / VENOM_ATTACK_SPEED_MULT); // ~176
 export const VENOM_POOL_DURATION = 180; // 3 seconds
-export const VENOM_POOL_DROP_RATE = 140; // ~2.3 seconds between pools
+export const VENOM_POOL_DROP_RATE = Math.round(140 / VENOM_ATTACK_SPEED_MULT); // ~165
 export const VENOM_POOL_RADIUS = 36;
 export const VENOM_PHASE2_SPEED_MULT = 1.5;
+// Phase 2 chaotic movement (random directions, speed bursts and feints)
+export const VENOM_CHAOS_MIN_INTERVAL = 18;
+export const VENOM_CHAOS_MAX_INTERVAL = 50;
+export const VENOM_CHAOS_SPEED_MIN = 0.8;
+export const VENOM_CHAOS_SPEED_MAX = 2.0;
+export const VENOM_CHAOS_DASH_SPEED_MIN = 2.2;
+export const VENOM_CHAOS_DASH_SPEED_MAX = 2.7;
+export const VENOM_CHAOS_DASH_CHANCE = 0.3;
+export const VENOM_CHAOS_AIM_CHANCE = 0.25;
+// Phase 2 Black Hole event (every 15 seconds)
+export const VENOM_BLACKHOLE_INTERVAL = 15 * 60; // 15 seconds at 60 FPS
+export const VENOM_BLACKHOLE_CAPTURE_DURATION = 45; // 0.75s to pull projectiles into orbit
+export const VENOM_BLACKHOLE_ORBIT_DURATION = 135; // 2.25s orbiting before launch
+export const VENOM_BLACKHOLE_ORBIT_RADIUS = 82;
+export const VENOM_BLACKHOLE_ORBIT_SPEED = 0.075; // Radians per frame
+export const VENOM_BLACKHOLE_LAUNCH_TURN_RATE = 0.055; // Curved flight steering speed
+export const VENOM_BLACKHOLE_LAUNCH_ARC_OFFSET = 1.05; // Initial curve offset in radians
+export const VENOM_BLACKHOLE_LAUNCH_STAGGER = 2; // Frames between each projectile launch
 
 // Boss Phase 2 - Glasscannon Ability
 export const GLASSCANNON_COOLDOWN = 12 * 60; // 12 seconds * 60 FPS

@@ -98,6 +98,12 @@ export interface Tank extends Entity {
   venomPhase?: 1 | 2; // 1 = normal, 2 = enraged (HP <= 50%)
   venomPoolTimer?: number; // Timer for dropping toxic pools
   venomBurstTimer?: number; // Timer for Phase 2 radial burst
+  venomMoveTimer?: number; // Timer until next chaotic direction change (Phase 2)
+  venomMoveVx?: number; // Chaotic movement velocity X (Phase 2)
+  venomMoveVy?: number; // Chaotic movement velocity Y (Phase 2)
+  venomEventTimer?: number; // Timer until next Black Hole event (Phase 2)
+  venomEventActive?: boolean; // Black Hole event currently pulling/orbiting projectiles
+  venomEventElapsed?: number; // Frames since Black Hole event started
 
   // Player Mechanics
   invulnerabilityTimer?: number; // Frames of invincibility (0.5s = 30 frames)
@@ -112,6 +118,17 @@ export interface Bullet extends Entity {
   bounceCount?: number; // For moon_disc
   homing?: boolean; // For Bloodseeker blood missiles
   homingTurnRate?: number; // How fast it turns
+  // Venom Black Hole event (Phase 2)
+  venomOrbitState?: 'CAPTURE' | 'ORBIT' | 'LAUNCH';
+  venomOrbitAngle?: number;
+  venomOrbitRadius?: number;
+  venomOrbitTargetRadius?: number;
+  venomOrbitSpeed?: number;
+  venomOrbitDelay?: number;
+  venomArcAngle?: number;
+  venomArcDir?: number;
+  venomArcTargetX?: number;
+  venomArcTargetY?: number;
 }
 
 export interface Explosion extends Position {

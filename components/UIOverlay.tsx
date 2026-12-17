@@ -72,7 +72,7 @@ const UIOverlay: React.FC<UIOverlayProps> = ({
           const newLevel = Math.max(1, level - 1);
           if (newLevel <= unlockedLevel) setLevel(newLevel);
         } else if (e.code === 'ArrowRight') {
-          const newLevel = Math.min(4, level + 1); // Allow up to level 4
+          const newLevel = Math.min(levelCount, level + 1); // Allow up to the last story level
           if (newLevel <= unlockedLevel) setLevel(newLevel);
         }
       }
@@ -84,9 +84,11 @@ const UIOverlay: React.FC<UIOverlayProps> = ({
 
       if (e.code === 'Space' || e.code === 'Enter') {
         if (gameState === GameState.VICTORY) {
-          // to next Level
-          setLevel(level + 1);
-          startGame();
+          // to next Level (only if there is another story level)
+          if (level < levelCount) {
+            setLevel(level + 1);
+            startGame();
+          }
         }
 
         if (gameState === GameState.GAME_OVER) {
@@ -118,7 +120,7 @@ const UIOverlay: React.FC<UIOverlayProps> = ({
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [gameState, startGame, level, setLevel, isGameInProgress, setGameState, unlockedLevel, resumeGame, inputLocked, gameOverSelection]);
+  }, [gameState, startGame, level, levelCount, setLevel, isGameInProgress, setGameState, unlockedLevel, resumeGame, inputLocked, gameOverSelection]);
 
   const isBoneActive = boneUnlocked && unlockedLevel >= 4; // Max unlocked needed for infinite
   const ESTUS_PRICE = isBoneActive ? 0 : 20;
@@ -218,6 +220,7 @@ const UIOverlay: React.FC<UIOverlayProps> = ({
               {renderLevelButton(3, 'III')}
               {renderLevelButton(4, 'IV')}
               {renderLevelButton(5, 'V')}
+              {renderLevelButton(6, 'VI')}
             </div>
 
             <button
@@ -343,14 +346,14 @@ const UIOverlay: React.FC<UIOverlayProps> = ({
                     onClick={() => {
                       // console.log(levelCount, 'levelCounteerr');
                       // Toggle behavior: If >=4 (ON) -> Set to 1 (OFF). If <4 (OFF) -> Set to 4 (ON).
-                      if (unlockedLevel >= 5) {
+                      if (unlockedLevel >= levelCount) {
                         if (setUnlockedLevel) setUnlockedLevel(1); // Lock           back to 1
                       } else {
-                        if (setUnlockedLevel) setUnlockedLevel(5); // Unlock all
+                        if (setUnlockedLevel) setUnlockedLevel(levelCount); // Unlock all
                       }
                     }}
                     className={`w-12 h-6 border-2 relative cursor-pointer transition-colors duration-200 flex items-center p-1 ${
-                      unlockedLevel >= 5
+                      unlockedLevel >= levelCount
                         ? 'bg-[#003300] border-[#006600]' // Dark Green ON
                         : 'bg-[#2a1a1a] border-[#880000]' // Dark Gray-Red OFF
                     }`}
@@ -358,7 +361,7 @@ const UIOverlay: React.FC<UIOverlayProps> = ({
                     {/* Knob */}
                     <div
                       className={`w-3 h-3 border border-black shadow-sm transition-all duration-200 absolute ${
-                        unlockedLevel >= 5
+                        unlockedLevel >= levelCount
                           ? 'right-1 bg-[#00ff00]' // Bright Green Knob
                           : 'left-1 bg-[#880000]' // Red Knob
                       }`}
@@ -369,7 +372,7 @@ const UIOverlay: React.FC<UIOverlayProps> = ({
                   <button
                     onClick={() => {
                       setBoneUnlocked(true);
-                      if (setUnlockedLevel) setUnlockedLevel(5); // Immediately unlock levels (Toggle ON)
+                      if (setUnlockedLevel) setUnlockedLevel(levelCount); // Immediately unlock levels (Toggle ON)
                     }}
                     className="text-[10px] px-2 py-1 border transition-all duration-300 w-full bg-gray-800 hover:bg-gray-700 text-gray-300 border-gray-600 hover:border-gray-400 cursor-pointer"
                   >
@@ -468,7 +471,7 @@ const UIOverlay: React.FC<UIOverlayProps> = ({
           <div className="w-64 h-px bg-yellow-900/50 mb-8"></div>
 
           <div className="flex flex-col gap-4 items-center">
-            {level < 5 ? (
+            {level < levelCount ? (
               <button
                 onClick={() => {
                   setLevel(level + 1);

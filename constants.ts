@@ -98,6 +98,43 @@ export const VENOM_BLACKHOLE_LAUNCH_TURN_RATE = 0.055; // Curved flight steering
 export const VENOM_BLACKHOLE_LAUNCH_ARC_OFFSET = 1.05; // Initial curve offset in radians
 export const VENOM_BLACKHOLE_LAUNCH_STAGGER = 2; // Frames between each projectile launch
 
+// Pudge Tank Boss (Level 6) - Butcher tank with Meat Hook, Rot and Dismember
+export const PUDGE_SIZE = 88;
+export const PUDGE_HP = 50;
+export const PUDGE_SPEED = 0.55;
+export const PUDGE_PHASE2_SPEED_MULT = 1.45;
+// Meat Hook
+export const PUDGE_HOOK_COOLDOWN = 170;
+export const PUDGE_PHASE2_HOOK_COOLDOWN = 115;
+export const PUDGE_HOOK_WINDUP = 48;
+export const PUDGE_PHASE2_HOOK_WINDUP = 32;
+export const PUDGE_HOOK_SPEED = 12;
+export const PUDGE_HOOK_RETRACT_SPEED = 20;
+export const PUDGE_HOOK_MAX_LENGTH = 430;
+export const PUDGE_PHASE2_HOOK_MAX_LENGTH = 540;
+export const PUDGE_HOOK_HIT_RADIUS = 12;
+export const PUDGE_HOOK_PULL_DURATION = 22; // frames to drag the player in
+export const PUDGE_HOOK_INVULN = 55; // grace frames after hook connects
+// Rot (toxic aura around the tank)
+export const PUDGE_ROT_RADIUS = 76;
+export const PUDGE_PHASE2_ROT_RADIUS = 98;
+export const PUDGE_ROT_SLOW_MULT = 0.65;
+// Dismember (close-range grinder bite)
+export const PUDGE_DISMEMBER_RANGE = 104; // center-to-center trigger distance
+export const PUDGE_DISMEMBER_RADIUS = 116;
+export const PUDGE_PHASE2_DISMEMBER_RADIUS = 136;
+export const PUDGE_DISMEMBER_WINDUP = 40;
+export const PUDGE_PHASE2_DISMEMBER_WINDUP = 28;
+export const PUDGE_DISMEMBER_BITE_DURATION = 14;
+export const PUDGE_DISMEMBER_COOLDOWN = 150;
+export const PUDGE_PHASE2_DISMEMBER_COOLDOWN = 105;
+export const PUDGE_DISMEMBER_KNOCKBACK = 88;
+// Phase 2 toxic nova
+export const PUDGE_NOVA_COOLDOWN = 260;
+export const PUDGE_NOVA_BULLET_COUNT = 10;
+export const PUDGE_NOVA_BULLET_SPEED = 2.2;
+export const PUDGE_NOVA_BULLET_SIZE = 6;
+
 // Boss Phase 2 - Glasscannon Ability
 export const GLASSCANNON_COOLDOWN = 12 * 60; // 12 seconds * 60 FPS
 export const GLASSCANNON_SIZE = BULLET_SIZE * 3;
@@ -340,9 +377,43 @@ for (let y = 0; y < GRID_HEIGHT; y++) {
   }
 }
 
+// Level 6: Pudge Butcher Arena
+// Fog-covered slaughterhouse arena with steel pillars and destructible brick cover.
+const LEVEL_6 = [];
+for (let y = 0; y < GRID_HEIGHT; y++) {
+  const r = Array(GRID_WIDTH).fill(FOG);
+
+  // Clear Fog at bottom for player spawn area
+  if (y >= GRID_HEIGHT - 2) {
+    for (let x = 0; x < GRID_WIDTH; x++) r[x] = 0;
+  }
+
+  // Outer steel pillars
+  if (y === 5 || y === 6 || y === 13 || y === 14) {
+    r[3] = STEEL;
+    r[4] = STEEL;
+    r[21] = STEEL;
+    r[22] = STEEL;
+  }
+
+  // Central steel pillars (leave wide lanes on both sides and in the center)
+  if (y === 10 || y === 11) {
+  }
+
+  // Destructible brick stacks near the bottom corners
+  if (y === 16 || y === 17) {
+    r[6] = 1;
+    r[7] = 1;
+    r[18] = 1;
+    r[19] = 1;
+  }
+
+  LEVEL_6.push(r);
+}
+
 // Это карта, нолики - воздух, единички это кирпичи.
 
-export const LEVELS = [LEVEL_1, LEVEL_2, LEVEL_3, LEVEL_4, LEVEL_5, LEVEL_0]; // Infinity Generation Mode is always LAST
+export const LEVELS = [LEVEL_1, LEVEL_2, LEVEL_3, LEVEL_4, LEVEL_5, LEVEL_6, LEVEL_0]; // Infinity Generation Mode is always LAST
 
 export function getLastItemInArray<T>(arr: T[]): T | undefined {
   return arr.length ? arr[arr.length - 1] : undefined;

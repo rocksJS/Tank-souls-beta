@@ -8,7 +8,7 @@ import { LEVELS, PLAYER_MAX_HP, generateRandomMap, getLastItemInArray } from './
 import type { SDK, Player } from 'ysdk';
 
 const SAVE_KEY = 'tank_souls_save_data_v1';
-const LEVEL_COUNT = 5;
+const LEVEL_COUNT = 6;
 
 const App: React.FC = () => {
   // --- State Initialization with LocalStorage ---
@@ -36,7 +36,7 @@ const App: React.FC = () => {
   const [levelMap, setLevelMap] = useState<[]>(savedData?.levelMap ?? []);
   const [level, setLevel] = useState<number | string>(savedData?.unlockedLevel ?? 1); // Start at latest unlocked (Возврат к состоянию приложения)
 
-  const [levelCount, setLevelCount] = useState<number>(savedData?.levelCount ?? LEVEL_COUNT); // Количество ингейм уровней (Возврат к состоянию приложения)
+  const [levelCount, setLevelCount] = useState<number>(Math.max(savedData?.levelCount ?? LEVEL_COUNT, LEVEL_COUNT)); // Количество ингейм уровней (Возврат к состоянию приложения)
 
   const [unlockedLevel, setUnlockedLevel] = useState<number>(savedData?.unlockedLevel ?? 1);
 

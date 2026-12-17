@@ -94,6 +94,23 @@ export interface Tank extends Entity {
   bigPoolTimer?: number; // Cooldown for Phase 2 Big Pool ability
   tentacles?: Tentacle[]; // Phase 2 Tentacles
 
+  // Pudge Tank Boss Mechanics (Level 6)
+  pudgePhase?: 1 | 2; // 1 = normal, 2 = enraged (HP <= 50%)
+  pudgeHookState?: 'IDLE' | 'AIMING' | 'EXTENDING' | 'RETRACTING';
+  pudgeHookTimer?: number; // Windup / state timer
+  pudgeHookCooldown?: number; // Cooldown before next Meat Hook
+  pudgeHookAngle?: number; // Locked launch angle
+  pudgeHookLength?: number; // Current chain length
+  pudgeHookHit?: boolean; // Whether the current hook already grabbed the player
+  pudgeDismemberState?: 'IDLE' | 'WINDUP' | 'BITE' | 'COOLDOWN';
+  pudgeDismemberTimer?: number; // Windup / bite / cooldown timer
+  pudgeNovaTimer?: number; // Phase 2 toxic nova timer
+
+  // Player hooked / pulled by Pudge
+  pudgePullTimer?: number;
+  pudgePullVx?: number;
+  pudgePullVy?: number;
+
   // Venom Mechanics
   venomPhase?: 1 | 2; // 1 = normal, 2 = enraged (HP <= 50%)
   venomPoolTimer?: number; // Timer for dropping toxic pools
@@ -114,7 +131,7 @@ export interface Bullet extends Entity {
   active: boolean;
   vx?: number; // Velocity X for free-angle movement
   vy?: number; // Velocity Y for free-angle movement
-  variant?: 'standard' | 'glasscannon' | 'red_snake' | 'moon_disc' | 'venom'; // New variant for special attacks
+  variant?: 'standard' | 'glasscannon' | 'red_snake' | 'moon_disc' | 'venom' | 'pudge_bile'; // New variant for special attacks
   bounceCount?: number; // For moon_disc
   homing?: boolean; // For Bloodseeker blood missiles
   homingTurnRate?: number; // How fast it turns

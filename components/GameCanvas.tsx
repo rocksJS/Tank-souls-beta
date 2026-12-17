@@ -97,9 +97,40 @@ import {
   VENOM_BLACKHOLE_LAUNCH_TURN_RATE,
   VENOM_BLACKHOLE_LAUNCH_ARC_OFFSET,
   VENOM_BLACKHOLE_LAUNCH_STAGGER,
+  PUDGE_SIZE,
+  PUDGE_HP,
+  PUDGE_SPEED,
+  PUDGE_PHASE2_SPEED_MULT,
+  PUDGE_HOOK_COOLDOWN,
+  PUDGE_PHASE2_HOOK_COOLDOWN,
+  PUDGE_HOOK_WINDUP,
+  PUDGE_PHASE2_HOOK_WINDUP,
+  PUDGE_HOOK_SPEED,
+  PUDGE_HOOK_RETRACT_SPEED,
+  PUDGE_HOOK_MAX_LENGTH,
+  PUDGE_PHASE2_HOOK_MAX_LENGTH,
+  PUDGE_HOOK_HIT_RADIUS,
+  PUDGE_HOOK_PULL_DURATION,
+  PUDGE_HOOK_INVULN,
+  PUDGE_ROT_RADIUS,
+  PUDGE_PHASE2_ROT_RADIUS,
+  PUDGE_ROT_SLOW_MULT,
+  PUDGE_DISMEMBER_RANGE,
+  PUDGE_DISMEMBER_RADIUS,
+  PUDGE_PHASE2_DISMEMBER_RADIUS,
+  PUDGE_DISMEMBER_WINDUP,
+  PUDGE_PHASE2_DISMEMBER_WINDUP,
+  PUDGE_DISMEMBER_BITE_DURATION,
+  PUDGE_DISMEMBER_COOLDOWN,
+  PUDGE_PHASE2_DISMEMBER_COOLDOWN,
+  PUDGE_DISMEMBER_KNOCKBACK,
+  PUDGE_NOVA_COOLDOWN,
+  PUDGE_NOVA_BULLET_COUNT,
+  PUDGE_NOVA_BULLET_SPEED,
+  PUDGE_NOVA_BULLET_SIZE,
 } from '../constants';
 import { Direction, GameState, Tank, TileType, Bullet, Explosion } from '../types';
-import { VENOM } from './bosses/bosses';
+import { VENOM, PUDGE } from './bosses/bosses';
 import * as ROT from 'rot-js';
 
 // Get random position
@@ -470,6 +501,32 @@ const GameCanvas: React.FC<GameCanvasProps> = ({
         venomEventTimer: 0,
         venomEventActive: false,
         venomEventElapsed: 0,
+      });
+
+      bossSpawnedRef.current = true;
+    } else if (level === 6) {
+      // spawn Pudge Tank for lvl 6 (fresh copy so restart always resets state)
+      enemiesRef.current.push({
+        ...PUDGE,
+        x: (GRID_WIDTH / 2) * TILE_SIZE - PUDGE_SIZE / 2,
+        y: TILE_SIZE * 2,
+        width: PUDGE_SIZE,
+        height: PUDGE_SIZE,
+        speed: PUDGE_SPEED,
+        hp: PUDGE_HP,
+        maxHp: PUDGE_HP,
+        introState: 'DORMANT',
+        introTimer: 0,
+        pudgePhase: 1,
+        pudgeHookState: 'IDLE',
+        pudgeHookTimer: 0,
+        pudgeHookCooldown: PUDGE_HOOK_COOLDOWN,
+        pudgeHookAngle: 0,
+        pudgeHookLength: 0,
+        pudgeHookHit: false,
+        pudgeDismemberState: 'IDLE',
+        pudgeDismemberTimer: 0,
+        pudgeNovaTimer: 0,
       });
 
       bossSpawnedRef.current = true;
@@ -1119,13 +1176,61 @@ const GameCanvas: React.FC<GameCanvasProps> = ({
         }
       }
 
+      // Pudge Rot: slow the player inside the toxic cloud
+      const pudgeRot = enemiesRef.current.find((e) => e.id === 'PUDGE' && e.introState === 'FIGHT' && !e.isDead);
+      if (pudgeRot) {
+        const rotCx = pudgeRot.x + pudgeRot.width / 2;
+        const rotCy = pudgeRot.y + pudgeRot.height / 2;
+        const rotRadius = pudgeRot.pudgePhase === 2 ? PUDGE_PHASE2_ROT_RADIUS : PUDGE_ROT_RADIUS;
+        if (Math.hypot(px - rotCx, py - rotCy) <= rotRadius) {
+          speedModifier = Math.min(speedModifier, PUDGE_ROT_SLOW_MULT);
+        }
+      }
+
       const moveSpeed = player.speed * speedModifier;
+      const isBeingPulled = !!(player.pudgePullTimer && player.pudgePullTimer > 0);
+
+      // --- PUDGE MEAT HOOK: drag the player toward the boss ---
+      if (isBeingPulled) {
+        const pvx = player.pudgePullVx || 0;
+        const pvy = player.pudgePullVy || 0;
+        player.pudgePullTimer = (player.pudgePullTimer || 1) - 1;
+
+        const nextPullX = player.x + pvx;
+        const nextPullY = player.y + pvy;
+
+        if (checkWireDeath({ ...player, x: nextPullX, y: nextPullY })) {
+          player.hp = 0;
+          setPlayerHp(0);
+          player.isDead = true;
+          setGameState(GameState.GAME_OVER);
+          onPlayerDeath();
+          explosionsRef.current.push({ x: player.x, y: player.y, id: Math.random().toString(), stage: 20, active: true, type: 'impact' });
+        } else if (!checkMapCollision({ ...player, x: nextPullX, y: nextPullY }, 'player')) {
+          player.x = nextPullX;
+          player.y = nextPullY;
+          checkFogOverlap(player);
+        } else {
+          // Blocked by a wall — stop being pulled
+          player.pudgePullTimer = 0;
+        }
+
+        // Stop when close enough to the boss body
+        const pudgeBoss = enemiesRef.current.find((e) => e.id === 'PUDGE' && !e.isDead);
+        if (pudgeBoss && (player.pudgePullTimer || 0) > 0) {
+          const ddx = pudgeBoss.x + pudgeBoss.width / 2 - (player.x + player.width / 2);
+          const ddy = pudgeBoss.y + pudgeBoss.height / 2 - (player.y + player.height / 2);
+          if (Math.hypot(ddx, ddy) < pudgeBoss.width / 2 + player.width / 2 + 4) {
+            player.pudgePullTimer = 0;
+          }
+        }
+      }
 
       let dx = 0;
       let dy = 0;
       let moved = false;
       let newDir = player.direction;
-      const lastKey = moveKeysRef.current[moveKeysRef.current.length - 1];
+      const lastKey = isBeingPulled ? undefined : moveKeysRef.current[moveKeysRef.current.length - 1];
 
       if (lastKey) {
         if (lastKey === 'ArrowUp' || lastKey === 'KeyW') {
@@ -1295,7 +1400,7 @@ const GameCanvas: React.FC<GameCanvasProps> = ({
       // Boss Logic
       if (enemy.type === 'boss') {
         // --- BOSS INTRO LOGIC (Level 2 & 3) ---
-        if (level === 2 || level === 3 || level === 4 || level === 5) {
+        if (level === 2 || level === 3 || level === 4 || level === 5 || level === 6) {
           if (enemy.introState === 'DORMANT') {
             // Waiting for fog to clear, logic handled in checkFogOverlap
             return;
@@ -2710,6 +2815,349 @@ const GameCanvas: React.FC<GameCanvasProps> = ({
           }
         }
 
+        // --- PUDGE TANK LOGIC (Level 6) ---
+        if (enemy.id === 'PUDGE' && enemy.introState === 'FIGHT') {
+          const eCx = enemy.x + enemy.width / 2;
+          const eCy = enemy.y + enemy.height / 2;
+          const pCx = player.x + player.width / 2;
+          const pCy = player.y + player.height / 2;
+
+          if (!enemy.pudgePhase) enemy.pudgePhase = 1;
+          const isPhase2Hp = enemy.hp <= enemy.maxHp / 2;
+          if (isPhase2Hp && enemy.pudgePhase === 1) {
+            enemy.pudgePhase = 2;
+            enemy.pudgeNovaTimer = 0;
+            enemy.pudgeHookCooldown = Math.min(enemy.pudgeHookCooldown ?? 0, 40);
+            explosionsRef.current.push({
+              x: eCx,
+              y: eCy,
+              id: Math.random().toString(),
+              stage: 15,
+              active: true,
+              type: 'impact',
+            });
+            for (let i = 0; i < 12; i++) {
+              const angle = (i / 12) * Math.PI * 2;
+              explosionsRef.current.push({
+                x: eCx + Math.cos(angle) * 34,
+                y: eCy + Math.sin(angle) * 34,
+                id: Math.random().toString(),
+                stage: 5,
+                active: true,
+                type: 'glitch',
+                color: '#B6FF3B',
+              });
+            }
+          }
+          const phase2 = enemy.pudgePhase === 2;
+          const rotRadius = phase2 ? PUDGE_PHASE2_ROT_RADIUS : PUDGE_ROT_RADIUS;
+          const hookMaxLength = phase2 ? PUDGE_PHASE2_HOOK_MAX_LENGTH : PUDGE_HOOK_MAX_LENGTH;
+          const dismemberRadius = phase2 ? PUDGE_PHASE2_DISMEMBER_RADIUS : PUDGE_DISMEMBER_RADIUS;
+
+          // Timers
+          if (enemy.pudgeHookCooldown === undefined) enemy.pudgeHookCooldown = 0;
+          if (enemy.pudgeHookCooldown > 0) enemy.pudgeHookCooldown--;
+          if (!enemy.pudgeHookState) enemy.pudgeHookState = 'IDLE';
+          if (!enemy.pudgeDismemberState) enemy.pudgeDismemberState = 'IDLE';
+          if (enemy.pudgeDismemberTimer === undefined) enemy.pudgeDismemberTimer = 0;
+          if (enemy.pudgeDismemberState === 'IDLE' && enemy.pudgeDismemberTimer > 0) {
+            enemy.pudgeDismemberTimer--;
+          }
+
+          const distToPlayer = Math.hypot(pCx - eCx, pCy - eCy);
+
+          if (!player.isDead) {
+            // --- ROT: toxic aura damages and slows the player nearby ---
+            if (distToPlayer <= rotRadius) {
+              if (!godModeRef.current && (!player.invulnerabilityTimer || player.invulnerabilityTimer <= 0)) {
+                player.hp -= 1;
+                setPlayerHp(player.hp);
+                player.invulnerabilityTimer = 30;
+                explosionsRef.current.push({
+                  x: player.x,
+                  y: player.y,
+                  id: Math.random().toString(),
+                  stage: 10,
+                  active: true,
+                  type: 'impact',
+                });
+                if (player.hp <= 0) {
+                  player.isDead = true;
+                  setGameState(GameState.GAME_OVER);
+                  onPlayerDeath();
+                }
+              }
+            }
+
+            // --- DISMEMBER: telegraphed close-range grinder bite ---
+            if (enemy.pudgeDismemberState === 'IDLE') {
+              if (
+                enemy.pudgeDismemberTimer <= 0 &&
+                enemy.pudgeHookState === 'IDLE' &&
+                distToPlayer <= PUDGE_DISMEMBER_RANGE
+              ) {
+                enemy.pudgeDismemberState = 'WINDUP';
+                enemy.pudgeDismemberTimer = phase2 ? PUDGE_PHASE2_DISMEMBER_WINDUP : PUDGE_DISMEMBER_WINDUP;
+              }
+            } else if (enemy.pudgeDismemberState === 'WINDUP') {
+              if (enemy.pudgeDismemberTimer > 0) enemy.pudgeDismemberTimer--;
+              if (enemy.pudgeDismemberTimer <= 0) {
+                enemy.pudgeDismemberState = 'BITE';
+                enemy.pudgeDismemberTimer = PUDGE_DISMEMBER_BITE_DURATION;
+
+                const currentDist = Math.hypot(
+                  player.x + player.width / 2 - eCx,
+                  player.y + player.height / 2 - eCy
+                );
+                if (!player.isDead && currentDist <= dismemberRadius) {
+                  if (!godModeRef.current && (!player.invulnerabilityTimer || player.invulnerabilityTimer <= 0)) {
+                    player.hp -= 1;
+                    setPlayerHp(player.hp);
+                    player.invulnerabilityTimer = 30;
+                    if (player.hp <= 0) {
+                      player.isDead = true;
+                      setGameState(GameState.GAME_OVER);
+                      onPlayerDeath();
+                    }
+                  }
+
+                  // Knock the player away from the grinder jaws
+                  if (!player.isDead) {
+                    const angleAway = Math.atan2(
+                      player.y + player.height / 2 - eCy,
+                      player.x + player.width / 2 - eCx
+                    );
+                    const steps = 8;
+                    const step = PUDGE_DISMEMBER_KNOCKBACK / steps;
+                    for (let s = 0; s < steps; s++) {
+                      const nx = player.x + Math.cos(angleAway) * step;
+                      const ny = player.y + Math.sin(angleAway) * step;
+                      if (!checkMapCollision({ ...player, x: nx, y: ny }, 'player')) {
+                        player.x = nx;
+                        player.y = ny;
+                      } else {
+                        break;
+                      }
+                    }
+                  }
+                }
+
+                explosionsRef.current.push({
+                  x: eCx + Math.cos(Math.atan2(pCy - eCy, pCx - eCx)) * (enemy.width / 2),
+                  y: eCy + Math.sin(Math.atan2(pCy - eCy, pCx - eCx)) * (enemy.width / 2),
+                  id: Math.random().toString(),
+                  stage: 10,
+                  active: true,
+                  type: 'impact',
+                });
+              }
+            } else if (enemy.pudgeDismemberState === 'BITE') {
+              if (enemy.pudgeDismemberTimer > 0) enemy.pudgeDismemberTimer--;
+              if (enemy.pudgeDismemberTimer <= 0) {
+                enemy.pudgeDismemberState = 'IDLE';
+                enemy.pudgeDismemberTimer = phase2
+                  ? PUDGE_PHASE2_DISMEMBER_COOLDOWN
+                  : PUDGE_DISMEMBER_COOLDOWN;
+              }
+            }
+          }
+
+          // --- MEAT HOOK STATE MACHINE ---
+          if (enemy.pudgeHookState === 'IDLE') {
+            if (
+              !player.isDead &&
+              enemy.pudgeHookCooldown <= 0 &&
+              enemy.pudgeDismemberState === 'IDLE' &&
+              distToPlayer > 80
+            ) {
+              enemy.pudgeHookState = 'AIMING';
+              enemy.pudgeHookTimer = phase2 ? PUDGE_PHASE2_HOOK_WINDUP : PUDGE_HOOK_WINDUP;
+              enemy.pudgeHookAngle = Math.atan2(pCy - eCy, pCx - eCx);
+              enemy.pudgeHookLength = 0;
+              enemy.pudgeHookHit = false;
+            }
+          } else if (enemy.pudgeHookState === 'AIMING') {
+            if (enemy.pudgeHookTimer > 0) enemy.pudgeHookTimer--;
+            const aim = enemy.pudgeHookAngle || 0;
+            const aimCos = Math.cos(aim);
+            const aimSin = Math.sin(aim);
+            if (Math.abs(aimCos) > Math.abs(aimSin)) {
+              enemy.direction = aimCos > 0 ? Direction.RIGHT : Direction.LEFT;
+            } else {
+              enemy.direction = aimSin > 0 ? Direction.DOWN : Direction.UP;
+            }
+
+            if (enemy.pudgeHookTimer <= 0) {
+              enemy.pudgeHookState = 'EXTENDING';
+              enemy.pudgeHookLength = enemy.width / 2;
+              enemy.pudgeHookHit = false;
+            }
+          } else if (enemy.pudgeHookState === 'EXTENDING') {
+            const angle = enemy.pudgeHookAngle || 0;
+            const prevLen = enemy.pudgeHookLength || enemy.width / 2;
+            const newLen = prevLen + PUDGE_HOOK_SPEED;
+            const tipX = eCx + Math.cos(angle) * newLen;
+            const tipY = eCy + Math.sin(angle) * newLen;
+
+            // Stop at solid walls
+            const hitWall = checkMapCollision({ x: tipX - 3, y: tipY - 3, width: 6, height: 6 });
+
+            // Segment check against player (prevents tunneling at high hook speed)
+            let grabbed = false;
+            if (!hitWall && !player.isDead && !enemy.pudgeHookHit) {
+              const px = player.x + player.width / 2;
+              const py = player.y + player.height / 2;
+              const ax = eCx + Math.cos(angle) * prevLen;
+              const ay = eCy + Math.sin(angle) * prevLen;
+              const bx = tipX;
+              const by = tipY;
+              const segX = bx - ax;
+              const segY = by - ay;
+              const segLenSq = segX * segX + segY * segY;
+              let t = 0;
+              if (segLenSq > 0) {
+                t = Math.max(0, Math.min(1, ((px - ax) * segX + (py - ay) * segY) / segLenSq));
+              }
+              const closestX = ax + segX * t;
+              const closestY = ay + segY * t;
+              const dist = Math.hypot(px - closestX, py - closestY);
+
+              if (dist <= player.width / 2 + PUDGE_HOOK_HIT_RADIUS) {
+                grabbed = true;
+                enemy.pudgeHookHit = true;
+
+                if (!godModeRef.current && (!player.invulnerabilityTimer || player.invulnerabilityTimer <= 0)) {
+                  player.hp -= 1;
+                  setPlayerHp(player.hp);
+                  player.invulnerabilityTimer = PUDGE_HOOK_INVULN;
+                  explosionsRef.current.push({
+                    x: px,
+                    y: py,
+                    id: Math.random().toString(),
+                    stage: 10,
+                    active: true,
+                    type: 'impact',
+                  });
+
+                  if (player.hp <= 0) {
+                    player.isDead = true;
+                    setGameState(GameState.GAME_OVER);
+                    onPlayerDeath();
+                    explosionsRef.current.push({
+                      x: player.x,
+                      y: player.y,
+                      id: Math.random().toString(),
+                      stage: 20,
+                      active: true,
+                      type: 'standard',
+                    });
+                  } else {
+                    // Drag the player toward the tank
+                    const pullDx = eCx - px;
+                    const pullDy = eCy - py;
+                    const totalDist = Math.hypot(pullDx, pullDy) || 1;
+                    const stopDist = enemy.width / 2 + player.width / 2 + 4;
+                    const pullDist = Math.max(0, totalDist - stopDist);
+                    if (pullDist > 2) {
+                      const frames = PUDGE_HOOK_PULL_DURATION;
+                      player.pudgePullTimer = frames;
+                      player.pudgePullVx = (pullDx / totalDist) * (pullDist / frames);
+                      player.pudgePullVy = (pullDy / totalDist) * (pullDist / frames);
+                    }
+                  }
+                }
+              }
+            }
+
+            if (grabbed) {
+              enemy.pudgeHookLength = newLen;
+              enemy.pudgeHookState = 'RETRACTING';
+            } else if (hitWall || newLen >= hookMaxLength) {
+              enemy.pudgeHookLength = newLen;
+              enemy.pudgeHookState = 'RETRACTING';
+            } else {
+              enemy.pudgeHookLength = newLen;
+            }
+          } else if (enemy.pudgeHookState === 'RETRACTING') {
+            const newLen = (enemy.pudgeHookLength || 0) - PUDGE_HOOK_RETRACT_SPEED;
+            if (newLen <= enemy.width / 2) {
+              enemy.pudgeHookLength = 0;
+              enemy.pudgeHookState = 'IDLE';
+              enemy.pudgeHookCooldown = phase2 ? PUDGE_PHASE2_HOOK_COOLDOWN : PUDGE_HOOK_COOLDOWN;
+            } else {
+              enemy.pudgeHookLength = newLen;
+            }
+          }
+
+          // --- PHASE 2: TOXIC NOVA ---
+          if (phase2 && !player.isDead) {
+            enemy.pudgeNovaTimer = (enemy.pudgeNovaTimer || 0) + 1;
+            if (enemy.pudgeNovaTimer >= PUDGE_NOVA_COOLDOWN) {
+              enemy.pudgeNovaTimer = 0;
+              const offset = Math.random() * Math.PI * 2;
+              const spawnDist = enemy.width / 2 + 8;
+              for (let i = 0; i < PUDGE_NOVA_BULLET_COUNT; i++) {
+                const angle = offset + (i / PUDGE_NOVA_BULLET_COUNT) * Math.PI * 2;
+                bulletsRef.current.push({
+                  x: eCx + Math.cos(angle) * spawnDist - PUDGE_NOVA_BULLET_SIZE / 2,
+                  y: eCy + Math.sin(angle) * spawnDist - PUDGE_NOVA_BULLET_SIZE / 2,
+                  width: PUDGE_NOVA_BULLET_SIZE,
+                  height: PUDGE_NOVA_BULLET_SIZE,
+                  direction: Direction.DOWN,
+                  speed: PUDGE_NOVA_BULLET_SPEED,
+                  owner: 'boss',
+                  active: true,
+                  id: Math.random().toString(),
+                  vx: Math.cos(angle) * PUDGE_NOVA_BULLET_SPEED,
+                  vy: Math.sin(angle) * PUDGE_NOVA_BULLET_SPEED,
+                  variant: 'pudge_bile',
+                });
+              }
+              explosionsRef.current.push({
+                x: eCx,
+                y: eCy,
+                id: Math.random().toString(),
+                stage: 15,
+                active: true,
+                type: 'impact',
+              });
+            }
+          }
+
+          // --- HEAVY CHASE MOVEMENT (only while not attacking) ---
+          const hookBusy = enemy.pudgeHookState !== 'IDLE';
+          const dismemberBusy = enemy.pudgeDismemberState === 'WINDUP' || enemy.pudgeDismemberState === 'BITE';
+          if (!player.isDead && !hookBusy && !dismemberBusy) {
+            const moveSpeed = enemy.speed * (phase2 ? PUDGE_PHASE2_SPEED_MULT : 1);
+            let mdx = 0;
+            let mdy = 0;
+            if (Math.abs(pCx - eCx) > 8) mdx = pCx > eCx ? moveSpeed : -moveSpeed;
+            if (Math.abs(pCy - eCy) > 8) mdy = pCy > eCy ? moveSpeed : -moveSpeed;
+            let moved = false;
+
+            if (mdx !== 0 && !checkMapCollision({ ...enemy, x: enemy.x + mdx }, 'boss')) {
+              enemy.x += mdx;
+              moved = true;
+            } else {
+              mdx = 0;
+            }
+            if (mdy !== 0 && !checkMapCollision({ ...enemy, y: enemy.y + mdy }, 'boss')) {
+              enemy.y += mdy;
+              moved = true;
+            } else {
+              mdy = 0;
+            }
+
+            if (moved) {
+              if (Math.abs(mdx) > Math.abs(mdy)) {
+                enemy.direction = mdx > 0 ? Direction.RIGHT : Direction.LEFT;
+              } else {
+                enemy.direction = mdy > 0 ? Direction.DOWN : Direction.UP;
+              }
+            }
+          }
+        }
+
         // Manage Defense Buff Timer
         if (enemy.defenseBuffTimer && enemy.defenseBuffTimer > 0) {
           enemy.defenseBuffTimer--;
@@ -2836,8 +3284,8 @@ const GameCanvas: React.FC<GameCanvasProps> = ({
           if (!checkMapCollision({ ...enemy, y: enemy.y + vy })) {
             enemy.y += vy;
           }
-        } else if (level !== 4 && enemy.id !== 'VENOM') {
-          // Not Bloodseeker / Venom
+        } else if (level !== 4 && enemy.id !== 'VENOM' && enemy.id !== 'PUDGE') {
+          // Not Bloodseeker / Venom / Pudge
           // PHASE 1: Normal Slow Tracking (JUGGERNAUT)
           if (!player.isDead) {
             const centerX = enemy.x + enemy.width / 2;
@@ -2866,7 +3314,7 @@ const GameCanvas: React.FC<GameCanvasProps> = ({
         }
 
         // Boss Shooting (Cardinal + Diagonals) - ONLY FOR JUGGERNAUT
-        if (enemy.id !== 'BLOODSEEKER' && enemy.id !== 'VENOM') {
+        if (enemy.id !== 'BLOODSEEKER' && enemy.id !== 'VENOM' && enemy.id !== 'PUDGE') {
           if (enemy.cooldown > 0) enemy.cooldown--;
           else {
             // Determine cardinal direction
@@ -4265,6 +4713,306 @@ const GameCanvas: React.FC<GameCanvasProps> = ({
         return;
       }
 
+      // --- PUDGE RENDER (Level 6: Butcher Tank) ---
+      if (tank.id === 'PUDGE') {
+        const cx = drawX + tank.width / 2;
+        const cy = drawY + tank.height / 2;
+        const time = Date.now() / 1000;
+        const isPhase2 = tank.pudgePhase === 2 || tank.hp <= tank.maxHp / 2;
+        const rotRadius = isPhase2 ? PUDGE_PHASE2_ROT_RADIUS : PUDGE_ROT_RADIUS;
+        const inFight = tank.introState === 'FIGHT';
+
+        // 1. Rot aura (world space)
+        if (inFight) {
+          const pulse = 1 + Math.sin(time * (isPhase2 ? 6 : 3)) * 0.05;
+          const auraR = rotRadius * pulse;
+          ctx.save();
+          const grad = ctx.createRadialGradient(cx, cy, tank.width * 0.25, cx, cy, auraR);
+          grad.addColorStop(0, isPhase2 ? 'rgba(150, 255, 50, 0.30)' : 'rgba(100, 220, 60, 0.24)');
+          grad.addColorStop(0.7, isPhase2 ? 'rgba(90, 180, 20, 0.14)' : 'rgba(70, 150, 40, 0.10)');
+          grad.addColorStop(1, 'rgba(40, 100, 20, 0)');
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.arc(cx, cy, auraR, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.strokeStyle = isPhase2 ? 'rgba(182, 255, 59, 0.6)' : 'rgba(124, 252, 0, 0.45)';
+          ctx.lineWidth = 2;
+          ctx.setLineDash([6, 8]);
+          ctx.lineDashOffset = -time * 20;
+          ctx.beginPath();
+          ctx.arc(cx, cy, auraR, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          const bubbleCount = isPhase2 ? 10 : 7;
+          for (let i = 0; i < bubbleCount; i++) {
+            const a = time * (0.5 + i * 0.07) + i * 1.7;
+            const rr = auraR * (0.35 + ((i * 37) % 50) / 100);
+            const bx = cx + Math.cos(a) * rr;
+            const by = cy + Math.sin(a * 1.3) * rr * 0.8;
+            ctx.fillStyle = isPhase2 ? 'rgba(190, 255, 80, 0.35)' : 'rgba(150, 230, 90, 0.25)';
+            ctx.beginPath();
+            ctx.arc(bx, by, 2 + (i % 3), 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+        }
+
+        // 2. Tank chassis (rotated to face movement/aim direction)
+        let rot = 0;
+        switch (tank.direction) {
+          case Direction.RIGHT:
+            rot = 0;
+            break;
+          case Direction.DOWN:
+            rot = Math.PI / 2;
+            break;
+          case Direction.LEFT:
+            rot = Math.PI;
+            break;
+          case Direction.UP:
+            rot = -Math.PI / 2;
+            break;
+        }
+
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(rot);
+
+        if (
+          tank.pudgeDismemberState === 'WINDUP' ||
+          tank.pudgeHookState === 'AIMING' ||
+          tank.pudgeDismemberState === 'BITE'
+        ) {
+          const shake = tank.pudgeDismemberState === 'BITE' ? 4 : 2.5;
+          ctx.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);
+        }
+
+        const w = tank.width;
+        const h = tank.height;
+
+        // Heavy treads
+        ctx.fillStyle = '#141414';
+        ctx.fillRect(-w / 2, -h / 2 + 2, w, 10);
+        ctx.fillRect(-w / 2, h / 2 - 12, w, 10);
+        ctx.fillStyle = '#3d3d3d';
+        for (let i = -w / 2 + 4; i < w / 2 - 4; i += 8) {
+          ctx.fillRect(i, -h / 2 + 3, 4, 8);
+          ctx.fillRect(i, h / 2 - 11, 4, 8);
+        }
+
+        // Rusty butcher hull
+        const hullGrad = ctx.createLinearGradient(0, -h / 2, 0, h / 2);
+        hullGrad.addColorStop(0, isPhase2 ? '#7a2e1f' : '#6b4a32');
+        hullGrad.addColorStop(0.5, isPhase2 ? '#542016' : '#4d3424');
+        hullGrad.addColorStop(1, isPhase2 ? '#3b130d' : '#332218');
+        ctx.fillStyle = hullGrad;
+        ctx.fillRect(-w / 2 + 4, -h / 2 + 10, w - 8, h - 20);
+        ctx.strokeStyle = '#1b0f0a';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(-w / 2 + 4, -h / 2 + 10, w - 8, h - 20);
+
+        // Rivets
+        ctx.fillStyle = '#c9a36b';
+        for (const rx of [-w / 2 + 10, w / 2 - 10]) {
+          for (const ry of [-h / 2 + 16, h / 2 - 16]) {
+            ctx.beginPath();
+            ctx.arc(rx, ry, 2.2, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+
+        // Butcher belly apron with stitches and blood stains
+        ctx.fillStyle = isPhase2 ? '#9c3b2e' : '#8f5a44';
+        ctx.beginPath();
+        ctx.ellipse(-4, 0, w * 0.22, h * 0.28, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#2a1610';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        ctx.strokeStyle = '#e8d8b0';
+        ctx.lineWidth = 1.5;
+        for (let i = -2; i <= 2; i++) {
+          ctx.beginPath();
+          ctx.moveTo(-4 + i * 7, -h * 0.11);
+          ctx.lineTo(-4 + i * 7, h * 0.11);
+          ctx.stroke();
+        }
+
+        ctx.fillStyle = 'rgba(120, 0, 0, 0.75)';
+        for (const [sx, sy, sr] of [
+          [-10, -6, 4],
+          [2, 8, 3],
+          [4, -9, 2.5],
+        ]) {
+          ctx.beginPath();
+          ctx.arc(sx, sy, sr, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Turret ring and hook cannon
+        ctx.fillStyle = '#2b2b2b';
+        ctx.beginPath();
+        ctx.arc(w * 0.18, 0, w * 0.16, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = isPhase2 ? '#ff5a2a' : '#7a6a55';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        ctx.fillStyle = '#3a2f26';
+        ctx.fillRect(w * 0.18, -6, w * 0.32, 12);
+        ctx.fillStyle = '#666';
+        ctx.fillRect(w * 0.18, -4, w * 0.32, 3);
+
+        // Glowing butcher eyes
+        const eyeColor = isPhase2 ? '#ff3b1f' : '#9dff3a';
+        const eyeGlow =
+          tank.pudgeDismemberState === 'WINDUP' || tank.pudgeDismemberState === 'BITE'
+            ? 18
+            : tank.pudgeHookState === 'AIMING'
+            ? 14
+            : 8;
+        ctx.fillStyle = eyeColor;
+        ctx.shadowColor = eyeColor;
+        ctx.shadowBlur = eyeGlow;
+        ctx.beginPath();
+        ctx.arc(w * 0.18, -h * 0.16, 5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(w * 0.18, h * 0.16, 5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.shadowBlur = 0;
+
+        // Exhaust chimneys at the back with toxic smoke
+        ctx.fillStyle = '#262626';
+        ctx.fillRect(-w * 0.42, -h * 0.34, 8, 16);
+        ctx.fillRect(-w * 0.42, h * 0.16, 8, 16);
+        ctx.fillStyle = isPhase2 ? 'rgba(182, 255, 59, 0.5)' : 'rgba(140, 220, 110, 0.4)';
+        for (let i = 0; i < 3; i++) {
+          const p = (time * 0.8 + i * 0.33) % 1;
+          ctx.beginPath();
+          ctx.arc(-w * 0.42 - p * 10, -h * 0.34 - p * 14, 3 + p * 5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.beginPath();
+          ctx.arc(-w * 0.42 - p * 10, h * 0.3 - p * 14, 3 + p * 5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Dismember grinder jaws
+        if (tank.pudgeDismemberState === 'WINDUP' || tank.pudgeDismemberState === 'BITE') {
+          const open = tank.pudgeDismemberState === 'WINDUP' ? 6 + Math.sin(time * 30) * 4 : 16;
+          ctx.save();
+          ctx.translate(w / 2, 0);
+          ctx.fillStyle = '#2a0a05';
+          ctx.strokeStyle = '#c0c0c0';
+          ctx.lineWidth = 2;
+          // Upper jaw
+          ctx.beginPath();
+          ctx.moveTo(-4, -10);
+          ctx.lineTo(18, -10 - open);
+          ctx.lineTo(18, -2 - open * 0.5);
+          ctx.lineTo(-4, 0);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          // Lower jaw
+          ctx.beginPath();
+          ctx.moveTo(-4, 10);
+          ctx.lineTo(18, 10 + open);
+          ctx.lineTo(18, 2 + open * 0.5);
+          ctx.lineTo(-4, 0);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          // Teeth
+          ctx.fillStyle = '#eee';
+          for (let i = 0; i < 4; i++) {
+            const tx = 0 + i * 4.5;
+            ctx.beginPath();
+            ctx.moveTo(tx, -4 - open * 0.2);
+            ctx.lineTo(tx + 2, 2 - open * 0.2);
+            ctx.lineTo(tx + 4, -4 - open * 0.2);
+            ctx.fill();
+            ctx.beginPath();
+            ctx.moveTo(tx, 4 + open * 0.2);
+            ctx.lineTo(tx + 2, -2 + open * 0.2);
+            ctx.lineTo(tx + 4, 4 + open * 0.2);
+            ctx.fill();
+          }
+          ctx.restore();
+        }
+
+        ctx.restore(); // end rotated chassis
+
+        // 3. Meat Hook chain and telegraph (world space)
+        const hState = tank.pudgeHookState;
+        const angle = tank.pudgeHookAngle || 0;
+        if (inFight && hState === 'AIMING') {
+          const maxLen = isPhase2 ? PUDGE_PHASE2_HOOK_MAX_LENGTH : PUDGE_HOOK_MAX_LENGTH;
+          ctx.save();
+          ctx.strokeStyle = `rgba(255, 70, 40, ${0.35 + Math.sin(time * 25) * 0.2})`;
+          ctx.lineWidth = 3;
+          ctx.setLineDash([10, 8]);
+          ctx.beginPath();
+          ctx.moveTo(cx, cy);
+          ctx.lineTo(cx + Math.cos(angle) * maxLen, cy + Math.sin(angle) * maxLen);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.restore();
+        } else if (inFight && (hState === 'EXTENDING' || hState === 'RETRACTING')) {
+          const len = Math.max(tank.width / 2, tank.pudgeHookLength || 0);
+          const tipX = cx + Math.cos(angle) * len;
+          const tipY = cy + Math.sin(angle) * len;
+
+          ctx.save();
+          // Chain links
+          ctx.strokeStyle = '#9a9a9a';
+          ctx.lineWidth = 3;
+          const linkStep = 12;
+          const linkCount = Math.floor(len / linkStep);
+          for (let i = 0; i < linkCount; i++) {
+            const lx = cx + Math.cos(angle) * (i * linkStep + 6);
+            const ly = cy + Math.sin(angle) * (i * linkStep + 6);
+            ctx.beginPath();
+            ctx.arc(lx, ly, 4.5, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+
+          // Hook head
+          ctx.translate(tipX, tipY);
+          ctx.rotate(angle);
+          ctx.fillStyle = isPhase2 ? '#ff7040' : '#c0c0c0';
+          ctx.strokeStyle = '#222';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(-10, -3);
+          ctx.lineTo(10, -3);
+          ctx.quadraticCurveTo(22, -3, 22, -14);
+          ctx.lineTo(15, -14);
+          ctx.quadraticCurveTo(15, -9, 10, -9);
+          ctx.lineTo(-10, -9);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          // Lower barb
+          ctx.beginPath();
+          ctx.moveTo(4, -2);
+          ctx.lineTo(11, 11);
+          ctx.lineTo(7, 2);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        if (tank.introState === 'APPEARING') {
+          ctx.globalAlpha = 1;
+        }
+        return;
+      }
+
       // Handle Pulsation (Intro Idle)
       let scale = 1;
 
@@ -4473,6 +5221,23 @@ const GameCanvas: React.FC<GameCanvasProps> = ({
 
         ctx.shadowBlur = 0;
         ctx.fillStyle = '#E8FFD0';
+        ctx.beginPath();
+        ctx.arc(cx - b.width / 6, cy - b.height / 6, b.width / 4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      } else if (b.variant === 'pudge_bile') {
+        // Pudge toxic bile glob
+        const cx = b.x + b.width / 2;
+        const cy = b.y + b.height / 2;
+        ctx.save();
+        ctx.shadowColor = '#B6FF3B';
+        ctx.shadowBlur = 8;
+        ctx.fillStyle = '#6B8E23';
+        ctx.beginPath();
+        ctx.arc(cx, cy, b.width / 2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = '#D9FFA0';
         ctx.beginPath();
         ctx.arc(cx - b.width / 6, cy - b.height / 6, b.width / 4, 0, Math.PI * 2);
         ctx.fill();
@@ -4720,6 +5485,11 @@ const GameCanvas: React.FC<GameCanvasProps> = ({
         const pulseSpeed = isPhase2 ? 160 : 360;
         const bright = Math.floor(time / pulseSpeed) % 2 === 0;
         fillColor = isPhase2 ? (bright ? '#A6FF00' : '#39FF14') : bright ? '#2E8B57' : '#39FF14';
+      } else if (boss.id === 'PUDGE') {
+        const isPhase2 = boss.pudgePhase === 2 || boss.hp <= boss.maxHp / 2;
+        const pulseSpeed = isPhase2 ? 140 : 380;
+        const bright = Math.floor(time / pulseSpeed) % 2 === 0;
+        fillColor = isPhase2 ? (bright ? '#B6FF3B' : '#FF4500') : bright ? '#7CFC00' : '#556B2F';
       } else {
         // Juggernaut
         const isEnraged = boss.hp <= boss.maxHp / 2;
@@ -4753,6 +5523,7 @@ const GameCanvas: React.FC<GameCanvasProps> = ({
       if (boss.id === 'SALLY') bossName = 'MEDUSA';
       else if (boss.id === 'BLOODSEEKER') bossName = 'BLOODSEEKER';
       else if (boss.id === 'VENOM') bossName = 'VENOM';
+      else if (boss.id === 'PUDGE') bossName = 'PUDGE';
 
       ctx.fillText(bossName, CANVAS_WIDTH / 2, barY - 10);
     }
